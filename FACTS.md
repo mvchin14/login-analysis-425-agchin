@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:04:23
+- Generated: 2026-11-28 20:10:04
 
 ## Part 2 — Basic questions
 
@@ -17,6 +17,21 @@
 
 - Failed attempts: 256,435 of 1,292,180
 - Failure rate: 19.85%
+
+### c. Total login attempts by day of week
+
+| Day | Login attempts | Dates in log | Avg per date |
+|---|---:|---:|---:|
+| Monday | 235,521 | 31 | 7,597 |
+| Tuesday | 252,117 | 31 | 8,133 |
+| Wednesday | 249,695 | 31 | 8,055 |
+| Thursday | 232,287 | 30 | 7,743 |
+| Friday | 240,374 | 30 | 8,012 |
+| Saturday | 59,952 | 30 | 1,998 |
+| Sunday | 22,234 | 31 | 717 |
+| **Total** | **1,292,180** | **214** | |
+
+![Login attempts by day of week](charts/part2c_day_of_week.png)
 
 ## Data checks
 

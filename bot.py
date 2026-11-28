@@ -9,10 +9,16 @@ NETID = "agchin"
 #     python bot.py
 #
 # The bot never modifies the files in data/ or INTERPRETATION.md.
+#
+# Requires: pandas, matplotlib  (pip install pandas matplotlib)
 
 from datetime import datetime
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")  # Render charts to files; no display needed.
+import matplotlib.pyplot as plt
 import pandas as pd
 
 # ---------------------------------------------------------------------------
@@ -26,6 +32,15 @@ DATA_DIR = REPO_DIR / "data"
 LOGIN_FILE = DATA_DIR / "login_log.csv.gz"
 EMPLOYEE_FILE = DATA_DIR / "employee_data.csv"
 FACTS_FILE = REPO_DIR / "FACTS.md"
+CHARTS_DIR = REPO_DIR / "charts"  # Chart images, linked from FACTS.md by relative path.
+
+# Chart styling
+BAR_COLOR = "#257de0"
+TEXT_COLOR = "#191919"
+MUTED_COLOR = "#666666"
+GRID_COLOR = "#e5e5e5"
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +99,37 @@ def part2b_failure_percentage(logins):
     ]
 
 
+def part2c_attempts_by_day_of_week(logins):
+    """Part 2c: login attempts per weekday (Monday-Sunday), with a bar chart."""
+    weekday = logins["Date"].dt.day_name()
+    attempts = weekday.value_counts().reindex(WEEKDAYS, fill_value=0)
+    dates = (
+        logins["Date"].drop_duplicates().dt.day_name()
+        .value_counts().reindex(WEEKDAYS, fill_value=0)
+    )
+
+    lines = [
+        "### c. Total login attempts by day of week",
+        "",
+        "| Day | Login attempts | Dates in log | Avg per date |",
+        "|---|---:|---:|---:|",
+    ]
+    for day in WEEKDAYS:
+        avg = f"{attempts[day] / dates[day]:,.0f}" if dates[day] else "—"
+        lines.append(f"| {day} | {attempts[day]:,} | {dates[day]} | {avg} |")
+    lines.append(f"| **Total** | **{attempts.sum():,}** | **{dates.sum()}** | |")
+
+    chart = bar_chart(
+        labels=WEEKDAYS,
+        values=attempts.tolist(),
+        title="Login attempts by day of week",
+        ylabel="Login attempts",
+        filename="part2c_day_of_week.png",
+    )
+    lines += ["", f"![Login attempts by day of week]({chart})"]
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -136,6 +182,27 @@ def data_checks(logins, employees):
 # Output
 # ---------------------------------------------------------------------------
 
+def bar_chart(labels, values, title, ylabel, filename):
+    """Save a single-series vertical bar chart to charts/ and return its
+    path relative to FACTS.md, for use in a Markdown image link."""
+    CHARTS_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+    ax.bar(labels, values, color=BAR_COLOR, width=0.7, zorder=2)
+    ax.set_title(title, color=TEXT_COLOR, fontsize=13, loc="left", pad=12)
+    ax.set_ylabel(ylabel, color=MUTED_COLOR)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(MUTED_COLOR)
+    ax.tick_params(colors=MUTED_COLOR, length=0)
+    fig.tight_layout()
+    path = CHARTS_DIR / filename
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
 def write_facts(sections):
     """Rewrite FACTS.md from scratch with every section's lines."""
     header = [
@@ -162,7 +229,9 @@ def main():
         ["## Part 2 — Basic questions", ""]
         + part2a_total_login_attempts(logins)
         + [""]
-        + part2b_failure_percentage(logins),
+        + part2b_failure_percentage(logins)
+        + [""]
+        + part2c_attempts_by_day_of_week(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)
