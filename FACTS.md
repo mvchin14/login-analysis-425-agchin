@@ -5,13 +5,18 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 19:59:09
+- Generated: 2026-11-28 20:03:34
+
+## Part 2 — Basic questions
+
+### a. Total login attempts
+
+- Total login attempts: 1,292,180
 
 ## Data checks
 
 ### Login log
 
-- Login attempts: 1,292,180
 - Date range: 2022-05-01 to 2022-11-30 (214 distinct dates)
 - Successes: 1,035,745
 - Failures: 256,435

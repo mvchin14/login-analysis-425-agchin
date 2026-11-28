@@ -62,6 +62,15 @@ def load_data():
 # Analyses — each returns a list of Markdown lines for its FACTS.md section
 # ---------------------------------------------------------------------------
 
+def part2a_total_login_attempts(logins):
+    """Part 2a: total login attempts — every row in the log, nothing filtered out."""
+    return [
+        "### a. Total login attempts",
+        "",
+        f"- Total login attempts: {len(logins):,}",
+    ]
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -76,7 +85,6 @@ def data_checks(logins, employees):
         "",
         "### Login log",
         "",
-        f"- Login attempts: {len(logins):,}",
         f"- Date range: {logins['Date'].min():%Y-%m-%d} to {logins['Date'].max():%Y-%m-%d}"
         f" ({logins['Date'].nunique()} distinct dates)",
         f"- Successes: {outcome.get('Success', 0):,}",
@@ -138,6 +146,7 @@ def write_facts(sections):
 def main():
     logins, employees = load_data()
     sections = [
+        ["## Part 2 — Basic questions", ""] + part2a_total_login_attempts(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)
