@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:52:18
+- Generated: 2026-11-28 20:56:19
 
 ## Part 2 — Basic questions
 
@@ -279,6 +279,28 @@ Share by hour of day:
 | 21:00 | 4.3% | 3.6% |
 | 22:00 | 3.7% | 2.6% |
 | 23:00 | 2.7% | 2.9% |
+
+## Part 5 — Holidays
+
+- Holidays (company closed): Memorial Day (2022-05-30), Independence Day (2022-07-04), Labor Day (2022-09-05), Thanksgiving (2022-11-24).
+- Expectation: if the company is closed, a holiday should look like a weekend day — far fewer attempts than a normal working day of the same weekday.
+- Baseline (what an open day looks like): the average daily attempts on the same weekday, excluding the holidays themselves, across the log period (2022-05-01 to 2022-11-30).
+- Closed-day reference: weekend average 1,347 attempts per day (Saturday 1,998, Sunday 717).
+- Burst: one user with more than 1,000 attempts on the holiday; "Excl. burst" removes those attempts.
+- Full results with every comparison column: [holiday_summary.csv](holiday_summary.csv)
+
+| Holiday | Date | Weekday | Attempts | Same-weekday avg (expected if open) | % of same-weekday avg | Distinct users | Failed | Outside US | Excl. burst |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Memorial Day | 2022-05-30 | Monday | 164 | 8,095 | 2.03% | 114 | 30 | 0 | 164 |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 8,095 | 105.41% | 73 | 8,458 | 8,444 | 88 |
+| Labor Day | 2022-09-05 | Monday | 169 | 8,095 | 2.09% | 119 | 30 | 0 | 169 |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 8,004 | 2.25% | 124 | 41 | 0 | 180 |
+
+- **Independence Day: burst of 8,445 attempts on one account (EJeanneau51).** 8,444 failed, 1 succeeded; from 101 IP addresses in North Korea (8,444), United States (1); between 04:11:00 and 08:24:40. Without it, Independence Day had 88 attempts from 72 users.
+  - These are the only attempts from North Korea anywhere in the log.
+- Out-of-order timestamps (a record timed earlier than the LogEntry before it): 88 in the whole log, 88 of them on holidays; Independence Day: 88.
+
+![Holiday login attempts vs. same-weekday average](charts/part5_holidays.png)
 
 ## Data checks
 

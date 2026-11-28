@@ -38,6 +38,16 @@ CHARTS_DIR = REPO_DIR / "charts"  # Chart images, linked from FACTS.md by relati
 EMPLOYEE_LOGINS_FILE = REPO_DIR / "employee_logins.csv"  # Part 3a full list.
 POST_TERMINATION_FILE = REPO_DIR / "post_termination_logins.csv"  # Part 3c full list.
 MISSING_ENTRIES_FILE = REPO_DIR / "missing_log_entries.csv"  # Part 4a full list.
+HOLIDAY_FILE = REPO_DIR / "holiday_summary.csv"  # Part 5 results.
+
+# Days the company is closed (Part 5).
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+BURST_THRESHOLD = 1000  # One user with more attempts than this on one day = a burst.
 NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
@@ -46,6 +56,7 @@ HIGHLIGHT_COLOR = "#f47230"  # Second series color, e.g. usernames not in the em
 TEXT_COLOR = "#191919"
 MUTED_COLOR = "#666666"
 GRID_COLOR = "#e5e5e5"
+BASELINE_COLOR = "#a3a3a3"  # Comparison / expected values.
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -647,6 +658,122 @@ def part4b_deletion_evidence(logins, min_activity=0.5, top_n=10):
     return lines
 
 
+def part5_holidays(logins):
+    """Part 5: logins on company holidays compared with what a normal day of
+    the same weekday looks like (and with weekends). Saves holiday_summary.csv
+    and a grouped bar chart."""
+    holiday_dates = {name: pd.Timestamp(d) for name, d in HOLIDAYS.items()}
+    all_days = pd.date_range(logins["Date"].min(), logins["Date"].max())
+    daily = logins.groupby("Date").size().reindex(all_days, fill_value=0)
+    normal = daily[~daily.index.isin(list(holiday_dates.values()))]
+    weekday_name = normal.index.day_name()
+    weekend_avg = normal[weekday_name.isin(["Saturday", "Sunday"])].mean()
+    saturday_avg = normal[weekday_name == "Saturday"].mean()
+    sunday_avg = normal[weekday_name == "Sunday"].mean()
+
+    # Out-of-order timestamps: a record whose time is earlier than the record before it.
+    ordered = logins.sort_values("LogEntry")
+    backwards = ordered[ordered["Timestamp"].diff().dt.total_seconds() < 0]
+    total_backwards = len(backwards)
+
+    rows, notes = [], []
+    for name, day in holiday_dates.items():
+        on_day = logins[logins["Date"] == day]
+        weekday = day.day_name()
+        same_weekday = normal[weekday_name == weekday]
+        same_avg = same_weekday.mean()
+        per_user = on_day["UserName"].value_counts()
+        burst_users = per_user[per_user > BURST_THRESHOLD]
+        burst = on_day[on_day["UserName"].isin(burst_users.index)]
+        rows.append({
+            "Holiday": name,
+            "Date": day.strftime("%Y-%m-%d"),
+            "Weekday": weekday,
+            "LoginAttempts": len(on_day),
+            "Successful": int((on_day["LoginSuccess"] == "Success").sum()),
+            "Failed": int((on_day["LoginSuccess"] == "Failure").sum()),
+            "DistinctUsers": on_day["UserName"].nunique(),
+            "SameWeekdayAvg": round(same_avg, 2),
+            "SameWeekdayDays": len(same_weekday),
+            "PctOfSameWeekdayAvg": round(len(on_day) / same_avg * 100, 2),
+            "WeekendDayAvg": round(weekend_avg, 2),
+            "AttemptsFromOutsideUS": int((on_day["Country"] != "United States").sum()),
+            "AttemptsExcludingTopUserBurst": len(on_day) - len(burst),
+            "OutOfOrderTimestamps": int((backwards["Date"] == day).sum()),
+        })
+        for user, count in burst_users.items():
+            b = on_day[on_day["UserName"] == user]
+            countries = b["Country"].value_counts()
+            notes.append(
+                f"- **{name}: burst of {count:,} attempts on one account ({user}).**"
+                f" {int((b['LoginSuccess'] == 'Failure').sum()):,} failed,"
+                f" {int((b['LoginSuccess'] == 'Success').sum()):,} succeeded;"
+                f" from {b['IPAddress'].nunique():,} IP addresses in"
+                f" {', '.join(f'{c} ({n:,})' for c, n in countries.items())};"
+                f" between {b['LoginTime'].min()} and {b['LoginTime'].max()}."
+                f" Without it, {name} had {len(on_day) - count:,} attempts"
+                f" from {on_day.loc[on_day['UserName'] != user, 'UserName'].nunique():,} users."
+            )
+            for country in countries.index:
+                if country == "United States":
+                    continue
+                elsewhere = logins[(logins["Country"] == country) & (logins["Date"] != day)]
+                if elsewhere.empty:
+                    notes.append(
+                        f"  - These are the only attempts from {country} anywhere in the log."
+                    )
+
+    table = pd.DataFrame(rows)
+    table.to_csv(HOLIDAY_FILE, index=False)
+
+    chart = holiday_chart(table)
+
+    display = pd.DataFrame({
+        "Holiday": table["Holiday"],
+        "Date": table["Date"],
+        "Weekday": table["Weekday"],
+        "Attempts": table["LoginAttempts"],
+        "Same-weekday avg (expected if open)": table["SameWeekdayAvg"].map(lambda v: f"{v:,.0f}"),
+        "% of same-weekday avg": table["PctOfSameWeekdayAvg"].map(lambda v: f"{v:.2f}%"),
+        "Distinct users": table["DistinctUsers"],
+        "Failed": table["Failed"],
+        "Outside US": table["AttemptsFromOutsideUS"],
+        "Excl. burst": table["AttemptsExcludingTopUserBurst"],
+    })
+
+    lines = [
+        "## Part 5 — Holidays",
+        "",
+        "- Holidays (company closed): "
+        + ", ".join(f"{n} ({d})" for n, d in HOLIDAYS.items()) + ".",
+        "- Expectation: if the company is closed, a holiday should look like a weekend"
+        " day — far fewer attempts than a normal working day of the same weekday.",
+        "- Baseline (what an open day looks like): the average daily attempts on the"
+        " same weekday, excluding the holidays themselves, across the log period"
+        f" ({logins['Date'].min():%Y-%m-%d} to {logins['Date'].max():%Y-%m-%d}).",
+        f"- Closed-day reference: weekend average {weekend_avg:,.0f} attempts per day"
+        f" (Saturday {saturday_avg:,.0f}, Sunday {sunday_avg:,.0f}).",
+        f"- Burst: one user with more than {BURST_THRESHOLD:,} attempts on the holiday;"
+        " \"Excl. burst\" removes those attempts.",
+        f"- Full results with every comparison column: [{HOLIDAY_FILE.name}]({HOLIDAY_FILE.name})",
+        "",
+    ]
+    lines += markdown_table(display)
+    lines += [""]
+    lines += notes if notes else ["- No holiday had a single-user burst."]
+    on_holidays = int(table["OutOfOrderTimestamps"].sum())
+    lines.append(
+        f"- Out-of-order timestamps (a record timed earlier than the LogEntry before it):"
+        f" {total_backwards} in the whole log, {on_holidays} of them on holidays"
+        + "".join(
+            f"; {r.Holiday}: {r.OutOfOrderTimestamps}"
+            for r in table.itertuples() if r.OutOfOrderTimestamps
+        ) + "."
+    )
+    lines += ["", f"![Holiday login attempts vs. same-weekday average]({chart})"]
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -766,13 +893,64 @@ def horizontal_bar_chart(labels, values, highlight, base_label, highlight_label,
     return path.relative_to(REPO_DIR).as_posix()
 
 
+def holiday_chart(table):
+    """Grouped bars per holiday: actual attempts vs. the same-weekday average.
+    Any single-user burst is drawn as a hatched segment inside the actual bar."""
+    CHARTS_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 4.8), dpi=150)
+    x = list(range(len(table)))
+    width = 0.36
+    actual_x = [i - width / 2 - 0.01 for i in x]
+    base_x = [i + width / 2 + 0.01 for i in x]
+    normal_part = table["AttemptsExcludingTopUserBurst"]
+    burst_part = table["LoginAttempts"] - normal_part
+
+    ax.bar(actual_x, normal_part, width, color=BAR_COLOR, zorder=2, label="Actual attempts")
+    if burst_part.any():
+        ax.bar(actual_x, burst_part, width, bottom=normal_part, color="white",
+               edgecolor=BAR_COLOR, hatch="///", linewidth=1, zorder=2,
+               label="of which: single-user burst")
+    ax.bar(base_x, table["SameWeekdayAvg"], width, color=BASELINE_COLOR, zorder=2,
+           label="Same-weekday average (expected if open)")
+
+    for xi, v in zip(actual_x, table["LoginAttempts"]):
+        ax.text(xi, v + 120, f"{v:,}", ha="center", va="bottom", fontsize=8, color=TEXT_COLOR)
+    for xi, n, b in zip(actual_x, normal_part, burst_part):
+        if b:
+            ax.text(xi, n + 300, f"{n:,} excl.\nburst", ha="center", va="bottom",
+                    fontsize=7, color=TEXT_COLOR, zorder=3,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=1))
+    for xi, v in zip(base_x, table["SameWeekdayAvg"]):
+        ax.text(xi, v + 120, f"{v:,.0f}", ha="center", va="bottom", fontsize=8, color=TEXT_COLOR)
+
+    ax.set_xticks(x, [f"{h}\n{d} ({w[:3]})" for h, d, w in
+                      zip(table["Holiday"], table["Date"], table["Weekday"])])
+    ax.set_ylim(0, max(table["LoginAttempts"].max(), table["SameWeekdayAvg"].max()) * 1.25)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_ylabel("Login attempts", color=MUTED_COLOR)
+    ax.set_title("Holiday login attempts vs. a normal day of the same weekday",
+                 color=TEXT_COLOR, fontsize=13, loc="left", pad=12)
+    ax.legend(loc="upper left", frameon=False, fontsize=8, labelcolor=TEXT_COLOR, ncol=3)
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(MUTED_COLOR)
+    ax.tick_params(colors=MUTED_COLOR, length=0)
+    ax.tick_params(axis="x", labelcolor=TEXT_COLOR)
+    fig.tight_layout()
+    path = CHARTS_DIR / "part5_holidays.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
 def markdown_table(df):
     """Render a DataFrame as Markdown table lines (numbers right-aligned,
     integers with thousands separators)."""
     header = "| " + " | ".join(df.columns) + " |"
     align = "|" + "|".join(
         "---:" if pd.api.types.is_numeric_dtype(df[c])
-        or df[c].astype(str).str.endswith("%").all() else "---"
+        or df[c].astype(str).str.fullmatch(r"-?[\d,.]+%?").all() else "---"
         for c in df.columns
     ) + "|"
     rows = []
@@ -829,6 +1007,7 @@ def main():
         part4a_missing_log_entries(logins)
         + [""]
         + part4b_deletion_evidence(logins),
+        part5_holidays(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)
