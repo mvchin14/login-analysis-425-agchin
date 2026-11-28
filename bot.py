@@ -466,6 +466,45 @@ def part3d_inactive_employees(logins, employees, min_days=30):
     return lines
 
 
+def part3e_non_employee_attempts(logins, employees):
+    """Part 3e: login attempts whose username isn't in the employee file —
+    totals, successes vs. failures, and failures by country."""
+    employee_set = set(employees["UserName"])
+    unmatched = logins[~logins["UserName"].isin(employee_set)]
+    successes = int((unmatched["LoginSuccess"] == "Success").sum())
+    failures = unmatched[unmatched["LoginSuccess"] == "Failure"]
+    per_user = unmatched["UserName"].value_counts()
+
+    by_country = (
+        failures["Country"].value_counts().rename_axis("Country")
+        .reset_index(name="FailedAttempts")
+        .sort_values(["FailedAttempts", "Country"], ascending=[False, True])
+    )
+    by_country["FailedAttempts"] = by_country["FailedAttempts"].astype(int)
+    by_country["Share of failures"] = (
+        by_country["FailedAttempts"] / max(len(failures), 1) * 100
+    ).map(lambda v: f"{v:.2f}%")
+
+    lines = [
+        "### e. Login attempts from usernames not in the employee file",
+        "",
+        "- Rule: attempts whose UserName does not match any UserName in"
+        " employee_data.csv (exact match).",
+        f"- Attempts: {len(unmatched):,}",
+        f"- Succeeded: {successes:,}",
+        f"- Failed: {len(failures):,}",
+        f"- Usernames involved: {len(per_user)}"
+        + "".join(f"\n  - {u}: {n:,} attempts" for u, n in per_user.items()),
+        f"- Countries the failures came from: {len(by_country)}",
+        "",
+        "Failed attempts by country (most first; ties A-Z):",
+        "",
+    ]
+    lines += markdown_table(by_country)
+    lines.append(f"| **Total** | **{len(failures):,}** | **100.00%** |")
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -590,7 +629,9 @@ def markdown_table(df):
     integers with thousands separators)."""
     header = "| " + " | ".join(df.columns) + " |"
     align = "|" + "|".join(
-        "---:" if pd.api.types.is_numeric_dtype(df[c]) else "---" for c in df.columns
+        "---:" if pd.api.types.is_numeric_dtype(df[c])
+        or df[c].astype(str).str.endswith("%").all() else "---"
+        for c in df.columns
     ) + "|"
     rows = []
     for _, row in df.iterrows():
@@ -640,7 +681,9 @@ def main():
         + [""]
         + part3c_post_termination_logins(logins, employees)
         + [""]
-        + part3d_inactive_employees(logins, employees),
+        + part3d_inactive_employees(logins, employees)
+        + [""]
+        + part3e_non_employee_attempts(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)
