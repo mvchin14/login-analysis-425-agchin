@@ -21,6 +21,7 @@ matplotlib.use("Agg")  # Render charts to files; no display needed.
 import matplotlib.patches
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
 import pandas as pd
 
 # ---------------------------------------------------------------------------
@@ -48,6 +49,17 @@ HOLIDAYS = {
     "Thanksgiving": "2022-11-24",
 }
 BURST_THRESHOLD = 1000  # One user with more attempts than this on one day = a burst.
+
+DISTANCE_FLAGS_FILE = REPO_DIR / "distance_flags.csv"  # Part 6 flagged pairs.
+# Part 6 travel assumptions (all times treated as one company clock).
+EARTH_RADIUS_MILES = 3958.8
+MIN_DISTANCE_MILES = 100   # Ignore smaller moves: IP-based locations are approximate.
+ROAD_FACTOR = 1.2          # Roads are ~20% longer than a straight line.
+DRIVE_MPH = 60
+AIRPORT_OVERHEAD_HOURS = 4  # Office -> airport, security, boarding, taxi, deplane, airport -> destination.
+FLIGHT_MPH = 500
+LONG_DISTANCE_MILES = 1000  # Pattern rule: a "long-distance switch".
+PATTERN_MIN_SWITCHES = 5    # Pattern rule: this many long-distance switches flags the user.
 NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
@@ -774,6 +786,185 @@ def part5_holidays(logins):
     return lines
 
 
+def haversine_miles(lat1, lon1, lat2, lon2):
+    """Great-circle (straight-line) distance in miles between two points."""
+    lat1, lon1, lat2, lon2 = (np.radians(np.asarray(v, dtype=float)) for v in (lat1, lon1, lat2, lon2))
+    a = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_MILES * np.arcsin(np.sqrt(a))
+
+
+def min_travel_hours(miles):
+    """Fastest realistic door-to-door time: the quicker of driving and flying."""
+    drive = miles * ROAD_FACTOR / DRIVE_MPH
+    fly = AIRPORT_OVERHEAD_HOURS + miles / FLIGHT_MPH
+    return np.minimum(drive, fly)
+
+
+def part6_travel_distance(logins, employees, closest_n=10):
+    """Part 6: are the location and time between each username's consecutive
+    U.S. logins reasonable? Applies a pair rule (infeasible trip) and a
+    pattern rule (repeated long-distance switching). Saves distance_flags.csv."""
+    us = logins[logins["Country"] == "United States"].sort_values(
+        ["UserName", "Timestamp", "LogEntry"]
+    )
+    prev = us.groupby("UserName").shift()
+    pairs = pd.DataFrame({
+        "UserName": us["UserName"],
+        "LogEntry1": prev["LogEntry"], "Timestamp1": prev["Timestamp"],
+        "State1": prev["State"], "IPAddress1": prev["IPAddress"],
+        "Latitude1": prev["Latitude"], "Longitude1": prev["Longitude"],
+        "LogEntry2": us["LogEntry"], "Timestamp2": us["Timestamp"],
+        "State2": us["State"], "IPAddress2": us["IPAddress"],
+        "Latitude2": us["Latitude"], "Longitude2": us["Longitude"],
+    }).dropna(subset=["LogEntry1"])
+    pairs["LogEntry1"] = pairs["LogEntry1"].astype(int)
+    pairs["DistanceMiles"] = haversine_miles(
+        pairs["Latitude1"], pairs["Longitude1"], pairs["Latitude2"], pairs["Longitude2"]
+    )
+    pairs["HoursBetween"] = (pairs["Timestamp2"] - pairs["Timestamp1"]).dt.total_seconds() / 3600
+    pairs["MinTravelHours"] = min_travel_hours(pairs["DistanceMiles"])
+    pairs["ImpliedMPH"] = pairs["DistanceMiles"] / pairs["HoursBetween"].where(pairs["HoursBetween"] > 0)
+    pairs["SameDay"] = pairs["Timestamp1"].dt.date == pairs["Timestamp2"].dt.date
+    pairs["EmployeeName"] = pairs["UserName"].map(employee_names(employees)).fillna(NOT_IN_EMPLOYEE_FILE)
+
+    moved = pairs[pairs["DistanceMiles"] > MIN_DISTANCE_MILES].copy()
+    moved["SlackHours"] = moved["HoursBetween"] - moved["MinTravelHours"]
+    moved["TimeVsNeeded"] = moved["HoursBetween"] / moved["MinTravelHours"]
+
+    # Pair rule: not enough time to make the trip door to door.
+    infeasible = moved[moved["HoursBetween"] < moved["MinTravelHours"]].copy()
+    infeasible["FlagType"] = "Infeasible trip"
+    infeasible["Reason"] = infeasible.apply(
+        lambda r: f"{r.DistanceMiles:,.0f} mi in {r.HoursBetween:.1f} h; fastest realistic"
+                  f" trip needs {r.MinTravelHours:.1f} h", axis=1)
+
+    # Pattern rule: many long-distance switches by the same user.
+    long_moves = pairs[pairs["DistanceMiles"] > LONG_DISTANCE_MILES]
+    switch_counts = long_moves["UserName"].value_counts()
+    pattern_users = switch_counts[switch_counts >= PATTERN_MIN_SWITCHES]
+    pattern = long_moves[long_moves["UserName"].isin(pattern_users.index)].copy()
+    pattern["SlackHours"] = pattern["HoursBetween"] - pattern["MinTravelHours"]
+    pattern["TimeVsNeeded"] = pattern["HoursBetween"] / pattern["MinTravelHours"]
+    pattern["FlagType"] = "Repeated long-distance switching"
+    pattern["Reason"] = pattern.apply(
+        lambda r: f"{r.DistanceMiles:,.0f} mi switch ({r.State1} to {r.State2});"
+                  f" user has {switch_counts[r.UserName]} switches over"
+                  f" {LONG_DISTANCE_MILES:,} mi", axis=1)
+
+    flags = pd.concat([infeasible, pattern])
+    if not flags.empty:
+        flags = (
+            flags.groupby(["UserName", "LogEntry1", "LogEntry2"], as_index=False)
+            .agg({**{c: "first" for c in flags.columns
+                     if c not in ("UserName", "LogEntry1", "LogEntry2", "FlagType", "Reason")},
+                  "FlagType": "; ".join, "Reason": "; ".join})
+        )
+    columns = [
+        "FlagType", "UserName", "EmployeeName",
+        "LogEntry1", "Timestamp1", "State1", "IPAddress1", "Latitude1", "Longitude1",
+        "LogEntry2", "Timestamp2", "State2", "IPAddress2", "Latitude2", "Longitude2",
+        "DistanceMiles", "HoursBetween", "MinTravelHours", "SlackHours", "ImpliedMPH",
+        "SameDay", "Reason",
+    ]
+    flags = flags.reindex(columns=columns).sort_values(["UserName", "Timestamp1"])
+    out = flags.copy()
+    for col in ("Timestamp1", "Timestamp2"):
+        out[col] = pd.to_datetime(out[col]).dt.strftime("%Y-%m-%d %H:%M:%S")
+    for col in ("DistanceMiles", "HoursBetween", "MinTravelHours", "SlackHours", "ImpliedMPH"):
+        out[col] = out[col].astype(float).round(2)
+    out.to_csv(DISTANCE_FLAGS_FILE, index=False)
+
+    n_infeasible, n_pattern = len(infeasible), len(pattern)
+    same_day = int(flags["SameDay"].astype(bool).sum()) if len(flags) else 0
+    fastest = pairs.loc[pairs["ImpliedMPH"].idxmax()]
+
+    lines = [
+        "## Part 6 — Travel distance between consecutive logins",
+        "",
+        "**Method**",
+        "",
+        "- Scope: U.S. logins only (Country = United States), all attempts (success and"
+        " failure). For each username, logins are put in time order and every"
+        " consecutive pair is compared.",
+        "- Distance: straight-line (great-circle) miles between the two logins'"
+        f" latitude/longitude (haversine formula, Earth radius {EARTH_RADIUS_MILES:,} mi)."
+        " Locations come from IP addresses and are approximate.",
+        "- Time: all LoginTimes are treated as one company clock (no time-zone adjustment).",
+        "- Expectation: a person needs enough time to travel door to door between two"
+        " logins. The fastest realistic trip is the quicker of:",
+        f"  - driving: distance x {ROAD_FACTOR} (roads are longer than a straight line)"
+        f" at {DRIVE_MPH} mph;",
+        f"  - flying: {AIRPORT_OVERHEAD_HOURS} hours of fixed overhead (getting from the"
+        " office to the airport, security, boarding, taxiing, deplaning, getting to the"
+        f" destination) plus flight time at {FLIGHT_MPH} mph.",
+        "",
+        "**Rules**",
+        "",
+        f"- Pair rule (infeasible trip): distance over {MIN_DISTANCE_MILES} miles **and**"
+        " time between the logins shorter than the fastest realistic trip.",
+        f"- Pattern rule (repeated long-distance switching): a user with"
+        f" {PATTERN_MIN_SWITCHES} or more consecutive-login moves over"
+        f" {LONG_DISTANCE_MILES:,} miles; every such move by that user is flagged."
+        " Each trip may be feasible on its own, but repeated cross-country travel"
+        " while logging in daily is not a routine work pattern.",
+        "- Same day: both logins on the same calendar date.",
+        "",
+        "**Results**",
+        "",
+        f"- Consecutive U.S. login pairs checked: {len(pairs):,}"
+        f" ({len(moved):,} with a move over {MIN_DISTANCE_MILES} miles)",
+        f"- Fastest implied speed in the whole log: {fastest.ImpliedMPH:,.1f} mph"
+        f" ({fastest.UserName}, {fastest.DistanceMiles:,.0f} mi in"
+        f" {fastest.HoursBetween:.1f} h).",
+        f"- Pair rule (infeasible trip): **{n_infeasible:,} pairs flagged**",
+        f"- Pattern rule: **{n_pattern:,} pairs flagged** from {len(pattern_users)} user(s)",
+        f"- **Total flagged pairs: {len(flags):,}** (a pair flagged by both rules counts"
+        f" once); **on the same day: {same_day:,}**",
+        f"- Full list: [{DISTANCE_FLAGS_FILE.name}]({DISTANCE_FLAGS_FILE.name})",
+    ]
+
+    if len(pattern_users):
+        summary = []
+        for user, n in pattern_users.items():
+            rows = pattern[pattern["UserName"] == user]
+            states = sorted(set(rows["State1"]) | set(rows["State2"]))
+            summary.append({
+                "UserName": user,
+                "EmployeeName": rows["EmployeeName"].iloc[0],
+                "Long-distance switches": int(n),
+                "States": ", ".join(states),
+                "Median miles": f"{rows['DistanceMiles'].median():,.0f}",
+                "Fastest switch (h)": f"{rows['HoursBetween'].min():.1f}",
+                "Switches within 24 h": int((rows["HoursBetween"] < 24).sum()),
+                "Same-day switches": int(rows["SameDay"].sum()),
+            })
+        lines += ["", "Pattern rule — users flagged:", ""]
+        lines += markdown_table(pd.DataFrame(summary))
+
+    closest = moved.sort_values(["TimeVsNeeded", "UserName"]).head(closest_n)
+    closest_table = pd.DataFrame({
+        "UserName": closest["UserName"],
+        "LogEntry1": closest["LogEntry1"],
+        "LogEntry2": closest["LogEntry2"],
+        "From": closest["State1"],
+        "To": closest["State2"],
+        "Miles": closest["DistanceMiles"].map(lambda v: f"{v:,.0f}"),
+        "Hours between": closest["HoursBetween"].map(lambda v: f"{v:.2f}"),
+        "Min travel (h)": closest["MinTravelHours"].map(lambda v: f"{v:.2f}"),
+        "Spare (h)": closest["SlackHours"].map(lambda v: f"{v:.2f}"),
+        "Same day": closest["SameDay"].map({True: "Yes", False: "No"}),
+    })
+    lines += [
+        "",
+        f"Closest to infeasible — the {closest_n} pairs (moves over {MIN_DISTANCE_MILES}"
+        " miles) with the least spare time compared with the fastest realistic trip:",
+        "",
+    ]
+    lines += markdown_table(closest_table)
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -1008,6 +1199,7 @@ def main():
         + [""]
         + part4b_deletion_evidence(logins),
         part5_holidays(logins),
+        part6_travel_distance(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)

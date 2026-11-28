@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:56:19
+- Generated: 2026-11-28 21:08:07
 
 ## Part 2 — Basic questions
 
@@ -301,6 +301,53 @@ Share by hour of day:
 - Out-of-order timestamps (a record timed earlier than the LogEntry before it): 88 in the whole log, 88 of them on holidays; Independence Day: 88.
 
 ![Holiday login attempts vs. same-weekday average](charts/part5_holidays.png)
+
+## Part 6 — Travel distance between consecutive logins
+
+**Method**
+
+- Scope: U.S. logins only (Country = United States), all attempts (success and failure). For each username, logins are put in time order and every consecutive pair is compared.
+- Distance: straight-line (great-circle) miles between the two logins' latitude/longitude (haversine formula, Earth radius 3,958.8 mi). Locations come from IP addresses and are approximate.
+- Time: all LoginTimes are treated as one company clock (no time-zone adjustment).
+- Expectation: a person needs enough time to travel door to door between two logins. The fastest realistic trip is the quicker of:
+  - driving: distance x 1.2 (roads are longer than a straight line) at 60 mph;
+  - flying: 4 hours of fixed overhead (getting from the office to the airport, security, boarding, taxiing, deplaning, getting to the destination) plus flight time at 500 mph.
+
+**Rules**
+
+- Pair rule (infeasible trip): distance over 100 miles **and** time between the logins shorter than the fastest realistic trip.
+- Pattern rule (repeated long-distance switching): a user with 5 or more consecutive-login moves over 1,000 miles; every such move by that user is flagged. Each trip may be feasible on its own, but repeated cross-country travel while logging in daily is not a routine work pattern.
+- Same day: both logins on the same calendar date.
+
+**Results**
+
+- Consecutive U.S. login pairs checked: 1,281,988 (952 with a move over 100 miles)
+- Fastest implied speed in the whole log: 219.4 mph (MPiddlesden66, 1,782 mi in 8.1 h).
+- Pair rule (infeasible trip): **0 pairs flagged**
+- Pattern rule: **67 pairs flagged** from 1 user(s)
+- **Total flagged pairs: 67** (a pair flagged by both rules counts once); **on the same day: 0**
+- Full list: [distance_flags.csv](distance_flags.csv)
+
+Pattern rule — users flagged:
+
+| UserName | EmployeeName | Long-distance switches | States | Median miles | Fastest switch (h) | Switches within 24 h | Same-day switches |
+|---|---|---:|---|---:|---:|---:|---:|
+| MPiddlesden66 | Marney Piddlesden | 67 | California, Illinois | 1,782 | 8.1 | 46 | 0 |
+
+Closest to infeasible — the 10 pairs (moves over 100 miles) with the least spare time compared with the fastest realistic trip:
+
+| UserName | LogEntry1 | LogEntry2 | From | To | Miles | Hours between | Min travel (h) | Spare (h) | Same day |
+|---|---:|---:|---|---|---:|---:|---:|---:|---|
+| MPiddlesden66 | 5,324,631 | 5,324,938 | Illinois | California | 1,782 | 8.12 | 7.56 | 0.56 | No |
+| MPiddlesden66 | 5,300,683 | 5,301,005 | California | Illinois | 1,766 | 8.64 | 7.53 | 1.11 | No |
+| MPiddlesden66 | 5,619,618 | 5,620,102 | California | Illinois | 1,765 | 9.25 | 7.53 | 1.72 | No |
+| MPiddlesden66 | 6,256,557 | 6,256,958 | California | Illinois | 1,788 | 9.39 | 7.58 | 1.81 | No |
+| MPiddlesden66 | 5,819,271 | 5,819,638 | California | Illinois | 1,782 | 9.51 | 7.56 | 1.94 | No |
+| MPiddlesden66 | 6,160,221 | 6,160,686 | California | Illinois | 1,765 | 10.15 | 7.53 | 2.62 | No |
+| MPiddlesden66 | 5,988,959 | 5,989,398 | California | Illinois | 1,762 | 10.22 | 7.52 | 2.70 | No |
+| MPiddlesden66 | 6,248,680 | 6,249,192 | Illinois | California | 1,782 | 10.36 | 7.56 | 2.80 | No |
+| MPiddlesden66 | 5,903,835 | 5,904,333 | Illinois | California | 1,782 | 10.58 | 7.56 | 3.02 | No |
+| MPiddlesden66 | 6,240,292 | 6,240,809 | California | Illinois | 1,782 | 10.92 | 7.56 | 3.35 | No |
 
 ## Data checks
 
