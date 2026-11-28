@@ -5,6 +5,8 @@
 This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
 > **Answer-key note:** written to match the `bot.py` / `FACTS.md` build in this repository. Every figure below comes from `FACTS.md`. Where a part calls for judgment, the stated threshold is one defensible choice, not the only acceptable one: credit reasoning that states its expectation, checks for an innocent explanation, and stays within what the data can show.
+>
+> The "Agent's answer" entries are model answers to the exact Chat prompts in the handout (Parts 4, 5 and 6). Students paste their own agent's wording, which will differ. Grade on whether the pasted answer responds to the prompt, and whether the student's agree/disagree is a separate, reasoned judgment rather than a restatement.
 
 ## Part 2 — Logins by day of week
 
@@ -17,15 +19,17 @@ The chart makes the five-to-two split obvious at a glance in a way the table doe
 The top two entries are clearly abnormal, and both turn out to be attacks:
 
 - **`Admin` fails 100% of the time** (1,277 of 1,277). It isn't in the employee file, so it can't be a legitimate user, and it never succeeds. That fits someone guessing passwords against a generic account name.
-- **EJeanneau51 fails 82% of the time** (8,630 of 10,526). The overall rate is 19.85%, and the next user is at 57%. Part 5 explains it: 8,444 of those failures are one automated burst from North Korea on July 4. Without that burst, EJeanneau51 looks like a normal user (186 failures in 2,082 US attempts).
+- **EJeanneau51 fails 82% of the time** (8,630 of 10,526). The overall rate is 19.85%, and the next user is at 57%. A real employee failing four times out of five is far outside normal, which suggests someone other than the employee was trying the account. Part 5 later confirms it: 8,444 of those failures are one automated burst from North Korea on July 4.
 
-Below them (ABragger43 57%, LEvennett22 53%, and then a gradual slope down to 37% at rank 15), rates are high but plausibly human: same Illinois IPs, failures followed by success within seconds. Those are worth a password-reset or usability conversation, not an incident.
+Below them, rates slope gradually from 57% (ABragger43) to 37% at rank 15, with no further jump. The top two stand apart from everyone else, which the chart makes obvious.
 
-**Post-termination logins:** 4,595 logins (3,413 successful) came from 5 terminated employees, one day or more after their EndDate. Four left between September and November 2022 and kept logging in until the end of the log, which points to accounts not being disabled on departure. The fifth, **KMathwen54 (Kameko Mathwen), was terminated in 2013** yet logged in 3,255 times (2,289 successful) throughout May–November 2022. That's a nine-year-old account still active, and the most serious access-control failure in the case: either deprovisioning never happened, or someone else is using the credentials.
+*(For the three items below, the handout asks for a plain description only. Recommendations aren't expected and shouldn't be required.)*
 
-**Inactive accounts (30+ days, not terminated):** two active employees haven't logged in successfully for 30+ days as of 12/1/2022: **AFilon70** (last login 8/16, 107 days) and **EJeanneau51** (last login 10/17, 45 days). Counting any attempt instead of only successful ones flags the same two. An idle but valid account is a target, so both should be confirmed with HR (leave, departure not yet recorded, or role change) and disabled if unused. EJeanneau51 is especially notable because it's also the account attacked on July 4.
+**Post-termination logins:** 4,595 logins (3,413 successful, 1,182 failed) came from 5 terminated employees, one day or more after their EndDate. Four were terminated between September and November 2022 and kept logging in until the end of the log. The fifth, KMathwen54 (Kameko Mathwen), was terminated in 2013 but logged in 3,255 times (2,289 successful) between May and November 2022.
 
-**Non-employee logins:** all 1,277 attempts from usernames not in the employee file belong to `Admin`. **None succeeded.** They came from 42 countries and none from the US, led by China (220), Canada (168), Germany (159) and the United Kingdom (96). This is a distributed password-guessing campaign against a generic account name. The control held (zero successes), but the account name shouldn't exist as a login target. The company should confirm it isn't a real account, and alert on attempts against it.
+**Inactive accounts (30+ days, not terminated):** two active employees haven't logged in successfully for 30 or more days as of 12/1/2022: AFilon70 (last login 2022-08-16, 107 days) and EJeanneau51 (last login 2022-10-17, 45 days). Counting any attempt instead of only successful ones gives the same two.
+
+**Non-employee logins:** 1,277 attempts don't match any username in the employee file, all from the username `Admin`. None succeeded and all 1,277 failed. The failures came from 42 countries and none from the US, led by China (220), Canada (168), Germany (159) and the United Kingdom (96).
 
 ## Part 4 — Who deleted the records
 
@@ -42,8 +46,8 @@ Supporting facts (`FACTS.md` Part 4b):
 Caveat: the data shows **whose** records are missing, not **who deleted them**. Someone else with database access could have removed his records, for example to hide misuse of his account. Database audit logs and a list of who holds delete rights on the login table would settle it.
 
 The agent's take:
-- Agent's answer: DSketch54 is the most likely person. The gaps fall only on the dates he's missing, they match his normal daily volume and his normal hours, and he's active right up to and right after each window (24 attempts on 5/27, 23 on 6/8). Self-deletion to hide activity on those days is the simplest explanation. The agent recommends confirming with database audit logs and checking whether DSketch54 has administrative access, without accusing him on log data alone.
-- Do you agree? Yes. The absence test is the decisive piece: the odds of an 80%-active user missing all 11 gap weekdays by chance are roughly 1 in 50 million. The volume and hour matches then show the missing records have his "shape". I also agree with keeping "whose records" separate from "who pressed delete".
+- Agent's answer (to: *"Write a two-sentence justification a reasonably skeptical audit manager would accept, and one additional test you'd run before concluding anything"*): "All 439 missing log entries fall on 13 dates when DSketch54, who otherwise logs in on about 80% of weekdays, has no surviving records at all, and the gaps match his normal volume (34.5 attempts per active day against 33.8 missing per gap date) and his normal 11:48–23:59 login hours, so the deleted records are almost certainly his. That points to him as the most likely person to have removed them, though the log itself shows whose records are missing, not who deleted them. Additional test: pull the database audit trail, or the list of accounts with delete rights on the login table, and confirm whether DSketch54's credentials performed the deletions."
+- Do you agree? Yes. The absence test is the decisive evidence: the chance of an 80%-active user missing all 11 gap weekdays at random is roughly 1 in 50 million, and the volume and hour matches show the missing records look like his. I also agree with the agent's caution: the log can't show who pressed delete, so the audit-trail test is the right next step before naming anyone in a finding.
 
 ## Part 5 — Holidays
 
@@ -60,8 +64,8 @@ Your baseline/expectation and what the bot found:
 So yes, three holidays had far fewer logins than expected, below even an average Sunday. July 4 looks like a normal working day only because of an attack: 8,444 failed attempts against EJeanneau51 from 100 North Korean IPs, about one per second from 04:11 to 06:31. They're the only North Korean attempts in the whole log. Without EJeanneau51, July 4 had 88 attempts, in line with the other holidays. All 88 out-of-order timestamps in the log also fall on July 4.
 
 The agent's take:
-- Agent's answer: The company was closed as stated. Three holidays sit at about 2% of normal, and July 4's apparent normality is entirely the North Korean password-guessing burst, timed for a holiday before dawn when no one would be watching. The attack failed (zero successes), but the account it targeted, EJeanneau51, went inactive after 10/17. The agent recommends confirming that account's status. It also flags that the July 4 records are out of time order, which may mean they were inserted into the log rather than written in real time.
-- Do you agree? Yes. Using a same-weekday baseline rather than an all-days average matters: three of the holidays are Mondays, and comparing them with weekends would understate the drop. I'd also note that no other day in the log looks like a holiday. Every other weekday is between 91% and 111% of normal, and Juneteenth (observed), Columbus Day, Veterans Day and the day after Thanksgiving were all normal working days. So the four listed holidays are the only closures.
+- Agent's answer (to: *"Which holiday doesn't match that expectation, and what would you investigate to find out why?"*, with `holiday_summary.csv` attached): "Independence Day doesn't match: it had 8,533 attempts, 105% of a normal Monday, while the other three holidays were about 2% of normal. The summary already points to why: 8,444 of those attempts came from outside the US, 8,458 failed, and only 88 remain once one user's burst is removed. I would investigate which account was targeted and whether any attempt succeeded, the source countries and IP addresses, the time window and speed of the attempts, whether the targeted account shows anything unusual afterwards, and why that day's records are out of time order (88 out-of-order timestamps)." *(Follow-up, per the handout: the per-user and per-country breakdown is already in `FACTS.md` Part 5. It identifies EJeanneau51, 8,444 failed attempts from 100 North Korean IPs between 04:11 and 06:31, and no successes.)*
+- Do you agree? Yes. July 4 is the only holiday that breaks the pattern, and the breakdown confirms it was an automated password-guessing attack on one account, not employees working. Without it, July 4 looks like the other holidays. I'd add two points. The same-weekday baseline matters, because three of the holidays are Mondays. And no other day in the log looks like a holiday: every other weekday is between 91% and 111% of normal, so the four listed holidays are the only closures.
 
 ## Part 6 — Travel distance
 
@@ -78,8 +82,13 @@ Your threshold and what the bot flagged:
 **Total: 67 flagged pairs, 0 on the same day.** The fastest implied speed in the whole log is 219 mph, so nothing requires faster-than-airliner travel. The tightest pair had 8.12 hours against a 7.56-hour minimum trip, only 0.56 hours to spare.
 
 The agent's take:
-- Agent's answer: No single trip is physically impossible once airport logistics are counted, so a pure "impossible travel" test finds nothing. The anomaly is the pattern. MPiddlesden66 logs in from only one of two states each day and switches 67 times in seven months, 46 of them within 24 hours. Flying cross-country that often while working full days in both places isn't plausible. Two people sharing one account (one per state), or a VPN or remote-access setup alternating locations, fit better. The agent recommends asking about the employee's role and work arrangement before treating it as misuse.
-- Do you agree? Yes. A naive distance ÷ time rule (e.g. over 80 mph) would flag about 43 of the same pairs, but for the wrong reason: each trip on its own is a possible red-eye flight. Separating "infeasible trip" from "implausible pattern" is the more defensible framing. The result does depend on treating times as one company clock. If times were local, the California-to-Illinois switches would be 2 hours shorter, and about 4 would become infeasible.
+- Agent's answer (to: *"What pattern would make a flagged pair worth investigating versus explainable (e.g., travel, VPN, imprecise location data)? Pick three flagged pairs and make a call on each"*, with `distance_flags.csv` attached): "A pair is worth investigating when the time between logins is too short for door-to-door travel, when the move comes with other warning signs (a new IP address, failures, an unusual hour), or when the same long move keeps repeating far more often than real travel would. It's explainable when there was ample time for a trip, when the move is a one-off, or when the locations are near enough that imprecise IP-based location could explain them. Every flagged pair here belongs to one user, MPiddlesden66, alternating between the same Illinois and California locations, so the real question is the pattern, not any single trip.
+  1. **LogEntry 5,324,631 → 5,324,938** (Illinois 2022-06-16 23:46 → California 06-17 07:53; 1,782 mi in 8.12 h against a 7.56 h minimum): **investigate.** Barely feasible, only with a red-eye straight from a late-night login to a morning login at the other end, and it's the tightest pair in the file.
+  2. **LogEntry 6,065,132 → 6,067,111** (Illinois 2022-10-17 16:13 → California 10-18 08:00; 15.8 h): **explainable on its own** as an evening flight, but it's one of 46 switches made within 24 hours. As part of that pattern, it's worth asking about.
+  3. **LogEntry 5,913,796 → 5,939,274** (California 2022-09-22 09:55 → Illinois 09-27 07:58; 118 h): **explainable.** Five days is plenty of time for a trip, and nothing about this pair alone stands out.
+
+  Overall: one person really flying coast to coast dozens of times in seven months, while logging in through full working days at both ends, is unlikely. A shared account (one user in each state) or a remote-access or VPN arrangement fits better. Ask about the employee's role and work arrangement before treating it as misuse."
+- Do you agree? Yes. Each trip on its own is feasible once airport time is counted, which is why our pair rule flagged nothing; the anomaly is the repetition. That's also why a simple distance ÷ time cutoff (e.g. over 80 mph) would flag many of the same pairs for the wrong reason. I'd add one caveat: the result depends on treating times as one company clock. If times were local, the California-to-Illinois switches would be 2 hours shorter, and about 4 would become infeasible.
 
 ## Part 7 — What we found on our own
 
@@ -121,8 +130,9 @@ Part 7 has no single right answer. **Any finding earns full credit if it meets a
 3. **It states what normal looks like:** the finding is compared with a baseline (company-wide, or the user's own history), not just called "high" or "odd".
 4. **It considers an innocent explanation** before calling anything suspicious, and doesn't accuse anyone beyond what the log can show.
 5. **It reaches a judgment and a next step:** escalate or not, and one additional check that would resolve it.
+6. **It's reproducible:** added to `bot.py` as a function, with its numbers in `FACTS.md` and **one chart** supporting the finding. If nothing was found, the chart instead shows what "normal" looks like for whatever was checked, so a reader can see the comparison.
 
-An honest "we looked at X, Y and Z and found nothing unusual" also meets the requirements if the checks are real and described. A finding that turns out to be a false lead also earns credit if the student explains how they resolved it.
+An honest "we looked at X, Y and Z and found nothing unusual" also meets the requirements if the checks are real and described, and it still needs the bot function and the "normal" chart. A finding that turns out to be a false lead also earns credit if the student explains how they resolved it.
 
 Findings verified against this data, any of which would be acceptable (figures checked against `data/` while building this key):
 
