@@ -36,6 +36,7 @@ EMPLOYEE_FILE = DATA_DIR / "employee_data.csv"
 FACTS_FILE = REPO_DIR / "FACTS.md"
 CHARTS_DIR = REPO_DIR / "charts"  # Chart images, linked from FACTS.md by relative path.
 EMPLOYEE_LOGINS_FILE = REPO_DIR / "employee_logins.csv"  # Part 3a full list.
+POST_TERMINATION_FILE = REPO_DIR / "post_termination_logins.csv"  # Part 3c full list.
 NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
@@ -349,6 +350,68 @@ def part3b_failure_rate_ranking(logins, employees, top_n=15):
     return lines
 
 
+def part3c_post_termination_logins(logins, employees):
+    """Part 3c: every login dated one day or more after the employee's EndDate.
+    Saves the full list to post_termination_logins.csv."""
+    names = employee_names(employees)
+    terminated = employees[employees["EndDate"].notna()][["UserName", "EndDate"]]
+    joined = logins.merge(terminated, on="UserName", how="inner")
+    after = joined[(joined["Date"] - joined["EndDate"]).dt.days >= 1].copy()
+    after["EmployeeName"] = after["UserName"].map(names)
+    after = after.sort_values("LogEntry")
+
+    out = pd.DataFrame({
+        "LogEntry": after["LogEntry"],
+        "EmployeeName": after["EmployeeName"],
+        "EndDate": after["EndDate"].dt.strftime("%Y-%m-%d"),
+        "LoginDate": after["Date"].dt.strftime("%Y-%m-%d"),
+        "LoginSuccess": after["LoginSuccess"],
+    })
+    out.to_csv(POST_TERMINATION_FILE, index=False)
+
+    summary = (
+        after.groupby(["UserName", "EmployeeName", "EndDate"])
+        .agg(
+            Logins=("LogEntry", "size"),
+            Successful=("LoginSuccess", lambda s: int((s == "Success").sum())),
+            First=("Date", "min"),
+            Last=("Date", "max"),
+        )
+        .reset_index()
+        .sort_values(["Logins", "UserName"], ascending=[False, True])
+    )
+    summary_table = pd.DataFrame({
+        "EmployeeName": summary["EmployeeName"],
+        "UserName": summary["UserName"],
+        "EndDate": summary["EndDate"].dt.strftime("%Y-%m-%d"),
+        "Logins after EndDate": summary["Logins"].astype(int),
+        "Successful": summary["Successful"].astype(int),
+        "First login after EndDate": summary["First"].dt.strftime("%Y-%m-%d"),
+        "Last login after EndDate": summary["Last"].dt.strftime("%Y-%m-%d"),
+    })
+
+    successes = int((out["LoginSuccess"] == "Success").sum())
+    lines = [
+        "### c. Logins after termination",
+        "",
+        "- Rule: logins by an employee whose EndDate is set and is one day or more"
+        " before the login's Date. A login on the termination day itself is not"
+        " included. Successful and failed attempts are both included.",
+        "- Join: login log to employee_data.csv on UserName (employees with a blank"
+        " EndDate can't qualify).",
+        f"- Logins found: {len(out):,} ({successes:,} successful,"
+        f" {len(out) - successes:,} failed) from {len(summary)} employee(s)",
+        f"- Full list, sorted by LogEntry:"
+        f" [{POST_TERMINATION_FILE.name}]({POST_TERMINATION_FILE.name})"
+        " (columns: LogEntry, EmployeeName, EndDate, LoginDate, LoginSuccess)",
+        "",
+        "Per-employee summary (most logins first):",
+        "",
+    ]
+    lines += markdown_table(summary_table)
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -519,7 +582,9 @@ def main():
         ["## Part 3 — Employee analysis", ""]
         + part3a_employee_login_counts(logins, employees)
         + [""]
-        + part3b_failure_rate_ranking(logins, employees),
+        + part3b_failure_rate_ranking(logins, employees)
+        + [""]
+        + part3c_post_termination_logins(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)

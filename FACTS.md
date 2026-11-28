@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:37:18
+- Generated: 2026-11-28 20:42:29
 
 ## Part 2 — Basic questions
 
@@ -113,6 +113,23 @@ Top 15:
 | 15 | MForrestor62 | Marcello Forrestor | 427 | 1,161 | 36.78% |
 
 ![Top 15 usernames by failure rate](charts/part3b_failure_rate_top15.png)
+
+### c. Logins after termination
+
+- Rule: logins by an employee whose EndDate is set and is one day or more before the login's Date. A login on the termination day itself is not included. Successful and failed attempts are both included.
+- Join: login log to employee_data.csv on UserName (employees with a blank EndDate can't qualify).
+- Logins found: 4,595 (3,413 successful, 1,182 failed) from 5 employee(s)
+- Full list, sorted by LogEntry: [post_termination_logins.csv](post_termination_logins.csv) (columns: LogEntry, EmployeeName, EndDate, LoginDate, LoginSuccess)
+
+Per-employee summary (most logins first):
+
+| EmployeeName | UserName | EndDate | Logins after EndDate | Successful | First login after EndDate | Last login after EndDate |
+|---|---|---|---:|---:|---|---|
+| Kameko Mathwen | KMathwen54 | 2013-09-14 | 3,255 | 2,289 | 2022-05-02 | 2022-11-30 |
+| Bancroft Aldington | BAldington1 | 2022-10-04 | 458 | 379 | 2022-10-05 | 2022-11-29 |
+| Dennie Olech | DOlech99 | 2022-09-28 | 440 | 409 | 2022-09-29 | 2022-11-30 |
+| Hugues MacMenamin | HMacMenamin51 | 2022-11-18 | 319 | 239 | 2022-11-21 | 2022-11-30 |
+| Richard Giannoni | RGiannoni72 | 2022-11-22 | 123 | 97 | 2022-11-23 | 2022-11-30 |
 
 ## Data checks
 
