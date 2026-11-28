@@ -18,6 +18,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")  # Render charts to files; no display needed.
+import matplotlib.dates
 import matplotlib.patches
 import matplotlib.pyplot as plt
 import matplotlib.ticker
@@ -60,6 +61,14 @@ AIRPORT_OVERHEAD_HOURS = 4  # Office -> airport, security, boarding, taxi, depla
 FLIGHT_MPH = 500
 LONG_DISTANCE_MILES = 1000  # Pattern rule: a "long-distance switch".
 PATTERN_MIN_SWITCHES = 5    # Pattern rule: this many long-distance switches flags the user.
+
+# Part 7: fixed-time ("shift-change") logins.
+SHIFT_TIMES = ["06:00", "14:00", "22:00"]  # Changeovers of a three-shift, 8-hour schedule.
+SHIFT_WINDOW_MINUTES = 30   # A login this close to a shift time counts as "at" it.
+SHIFT_NEAR_MINUTES = 10     # Tighter measure reported alongside.
+FIXED_TIME_SHARE = 0.5      # Users with at least this share of logins at shift times are highlighted.
+WINDOW_USE_SHARE = 0.15     # A shift time "belongs" to a user if this share of their logins fall in its window.
+SECOND_COLOR = "#00b894"    # Third series color.
 NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
@@ -984,6 +993,111 @@ def part6_travel_distance(logins, employees, closest_n=10):
     return lines
 
 
+def part7_fixed_time_logins(logins, employees, top_n=10):
+    """Part 7: users whose logins cluster tightly at fixed times of day that
+    match 8-hour shift changes (06:00, 14:00, 22:00). Reports facts only."""
+    emp = logins[logins["UserName"].isin(set(employees["UserName"]))].copy()
+    minute = emp["Timestamp"].dt.hour * 60 + emp["Timestamp"].dt.minute + emp["Timestamp"].dt.second / 60
+    targets = np.array([int(t[:2]) * 60 + int(t[3:]) for t in SHIFT_TIMES])
+    dist = np.abs(minute.to_numpy()[:, None] - targets[None, :])
+    emp["MinutesFromShift"] = dist.min(axis=1)
+    emp["NearestShift"] = np.array(SHIFT_TIMES)[dist.argmin(axis=1)]
+    emp["AtShift"] = emp["MinutesFromShift"] <= SHIFT_WINDOW_MINUTES
+    emp["MinuteOfDay"] = minute
+
+    per_user = emp.groupby("UserName").agg(
+        Attempts=("LogEntry", "size"),
+        ActiveDays=("Date", "nunique"),
+        DistinctHours=("Timestamp", lambda t: t.dt.hour.nunique()),
+        ShareAtShift=("AtShift", "mean"),
+        ShareNear=("MinutesFromShift", lambda m: (m <= SHIFT_NEAR_MINUTES).mean()),
+        MaxMinutesFromShift=("MinutesFromShift", "max"),
+        FailureRate=("LoginSuccess", lambda s: (s == "Failure").mean()),
+    )
+    company_near = (emp["MinutesFromShift"] <= SHIFT_NEAR_MINUTES).mean()
+    company_at = emp["AtShift"].mean()
+    median_hours = per_user["DistinctHours"].median()
+    ranked = per_user.sort_values(["ShareAtShift", "Attempts"], ascending=[False, False])
+    highlighted = ranked[ranked["ShareAtShift"] >= FIXED_TIME_SHARE].index.tolist()
+
+    # For highlighted users: which shift windows they use, and how many days hit all of them.
+    detail = []
+    for user in highlighted:
+        rows = emp[emp["UserName"] == user]
+        at = rows[rows["AtShift"]]
+        windows = [t for t in SHIFT_TIMES
+                   if (at["NearestShift"] == t).sum() / len(rows) >= WINDOW_USE_SHARE]
+        per_day = at[at["NearestShift"].isin(windows)].groupby("Date")["NearestShift"].nunique()
+        visits = at.groupby(["Date", "NearestShift"]).size()
+        detail.append({
+            "UserName": user,
+            "EmployeeName": employee_names(employees).get(user, ""),
+            "Shift times used": ", ".join(windows),
+            "Active days": int(rows["Date"].nunique()),
+            "Days hitting all of them": int((per_day == len(windows)).sum()),
+            "Typical attempts per visit": f"{visits.median():.0f}",
+            "First login (time of day)": rows["LoginTime"].min(),
+            "Last login (time of day)": rows["LoginTime"].max(),
+        })
+
+    top = ranked.head(top_n).reset_index()
+    top_table = pd.DataFrame({
+        "UserName": top["UserName"],
+        "Attempts": top["Attempts"].astype(int),
+        f"Within {SHIFT_WINDOW_MINUTES} min of a shift time": top["ShareAtShift"].map(lambda v: f"{v * 100:.1f}%"),
+        f"Within {SHIFT_NEAR_MINUTES} min": top["ShareNear"].map(lambda v: f"{v * 100:.1f}%"),
+        "Distinct hours used": top["DistinctHours"].astype(int),
+        "Furthest from a shift time (min)": top["MaxMinutesFromShift"].map(lambda v: f"{v:.0f}"),
+        "Failure rate": top["FailureRate"].map(lambda v: f"{v * 100:.1f}%"),
+    })
+
+    chart = fixed_time_chart(emp, highlighted)
+
+    lines = [
+        "## Part 7 — Open-ended: logins at fixed shift-change times",
+        "",
+        "Computed facts only — interpretation belongs in INTERPRETATION.md.",
+        "",
+        "- Question: does anyone log in only at fixed times of day, rather than"
+        " spread through the working day like everyone else?",
+        f"- Reference times: {', '.join(SHIFT_TIMES)} — the changeovers of a"
+        " three-shift, 8-hour schedule.",
+        f"- Measure: share of each employee's login attempts within {SHIFT_WINDOW_MINUTES}"
+        f" minutes of one of those times (and within {SHIFT_NEAR_MINUTES} minutes, a"
+        " tighter version). Scope: all attempts by usernames in employee_data.csv"
+        " (Admin excluded).",
+        f"- Company-wide: {company_at * 100:.1f}% of employee attempts fall within"
+        f" {SHIFT_WINDOW_MINUTES} min of a shift time ({company_near * 100:.1f}% within"
+        f" {SHIFT_NEAR_MINUTES} min). The median employee logs in during"
+        f" {median_hours:.0f} different hours of the day.",
+        f"- Employees with at least {FIXED_TIME_SHARE * 100:.0f}% of attempts at shift"
+        f" times: **{len(highlighted)}**"
+        + (f" ({', '.join(highlighted)})" if highlighted else ""),
+        "",
+        f"Top {top_n} employees by share of attempts at shift times:",
+        "",
+    ]
+    lines += markdown_table(top_table)
+    if detail:
+        lines += [
+            "",
+            f"Highlighted employees — which shift times they use (a time counts if at"
+            f" least {WINDOW_USE_SHARE * 100:.0f}% of their attempts fall in its window)"
+            " and how consistently:",
+            "",
+        ]
+        lines += markdown_table(pd.DataFrame(detail))
+    lines += [
+        "",
+        "Top: share of attempts in each 10-minute slot of the day, highlighted employees"
+        " vs. all other employees. Bottom: every login by the highlighted employees,"
+        " by date and time of day.",
+        "",
+        f"![Login times of day: fixed-time accounts vs. everyone else]({chart})",
+    ]
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -1294,6 +1408,68 @@ def travel_ratio_chart(moved, flags):
     return path.relative_to(REPO_DIR).as_posix()
 
 
+def fixed_time_chart(emp, highlighted):
+    """Two panels: (top) time-of-day distribution, highlighted users vs. all
+    other employees; (bottom) each highlighted user's logins by date and time."""
+    CHARTS_DIR.mkdir(exist_ok=True)
+    colors = [HIGHLIGHT_COLOR, SECOND_COLOR, "#6a4ce2", "#ec4647"]
+    fig, (top, bottom) = plt.subplots(
+        2, 1, figsize=(8, 8), dpi=150, gridspec_kw={"height_ratios": [1.1, 1]}
+    )
+    bins = np.arange(4 * 60, 24 * 60 + 10, 10)
+    centers = (bins[:-1] + bins[1:]) / 2 / 60
+    shift_hours = [int(t[:2]) + int(t[3:]) / 60 for t in SHIFT_TIMES]
+
+    others = emp[~emp["UserName"].isin(highlighted)]
+    other_share = np.histogram(others["MinuteOfDay"], bins=bins)[0] / len(others) * 100
+    top.fill_between(centers, other_share, step="mid", color=BASELINE_COLOR, alpha=0.5,
+                     zorder=2, label=f"All other employees ({others['UserName'].nunique():,})")
+    top_max = other_share.max()
+    for user, color in zip(highlighted, colors):
+        rows = emp[emp["UserName"] == user]
+        share = np.histogram(rows["MinuteOfDay"], bins=bins)[0] / len(rows) * 100
+        top_max = max(top_max, share.max())
+        top.step(centers, share, where="mid", color=color, linewidth=1.6, zorder=3,
+                 label=f"{user} ({len(rows):,} attempts)")
+
+    for ax in (top, bottom):
+        for h in shift_hours:
+            ax.axvline(h, color=MUTED_COLOR, linestyle=":", linewidth=1, zorder=1)
+        ax.set_xlim(4, 24)
+        ax.set_xticks(range(4, 25, 2), [f"{h:02d}:00" for h in range(4, 25, 2)])
+        _style_axes(ax)
+    for h, t in zip(shift_hours, SHIFT_TIMES):
+        top.text(h, top_max * 1.04, f"{t}", ha="center", va="bottom", fontsize=7,
+                 color=MUTED_COLOR)
+    top.set_ylim(0, top_max * 1.15)
+    top.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    top.set_ylabel("Share of the user's attempts\n(per 10-minute slot)", color=MUTED_COLOR)
+    top.set_title("When in the day do people log in?", color=TEXT_COLOR, fontsize=13,
+                  loc="left", pad=16)
+    top.legend(loc="upper left", bbox_to_anchor=(0.2, 0.98), frameon=True, facecolor="white", edgecolor="none",
+               fontsize=7, labelcolor=TEXT_COLOR, title="Dotted lines: 8-hour shift changes",
+               title_fontsize=7)
+
+    for user, color in zip(highlighted, colors):
+        rows = emp[emp["UserName"] == user]
+        bottom.scatter(rows["MinuteOfDay"] / 60, rows["Date"], s=6, color=color,
+                       alpha=0.8, edgecolors="none", zorder=3, label=user)
+    bottom.invert_yaxis()
+    bottom.yaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b %Y"))
+    bottom.set_xlabel("Time of day", color=MUTED_COLOR)
+    bottom.set_ylabel("Date", color=MUTED_COLOR)
+    bottom.set_title("Every login by the highlighted employees, May–Nov 2022",
+                     color=TEXT_COLOR, fontsize=10, loc="left", pad=8)
+    if highlighted:
+        bottom.legend(loc="lower left", bbox_to_anchor=(0.2, 0.02), frameon=True, facecolor="white", edgecolor="none",
+                      fontsize=7, labelcolor=TEXT_COLOR, markerscale=2)
+    fig.tight_layout()
+    path = CHARTS_DIR / "part7_fixed_time_logins.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
 def markdown_table(df):
     """Render a DataFrame as Markdown table lines (numbers right-aligned,
     integers with thousands separators)."""
@@ -1359,6 +1535,7 @@ def main():
         + part4b_deletion_evidence(logins),
         part5_holidays(logins),
         part6_travel_distance(logins, employees),
+        part7_fixed_time_logins(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)

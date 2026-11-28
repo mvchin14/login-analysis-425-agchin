@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 21:11:23
+- Generated: 2026-11-28 21:20:09
 
 ## Part 2 — Basic questions
 
@@ -356,6 +356,42 @@ Closest to infeasible — the 10 pairs (moves over 100 miles) with the least spa
 | MPiddlesden66 | 6,248,680 | 6,249,192 | Illinois | California | 1,782 | 10.36 | 7.56 | 2.80 | No |
 | MPiddlesden66 | 5,903,835 | 5,904,333 | Illinois | California | 1,782 | 10.58 | 7.56 | 3.02 | No |
 | MPiddlesden66 | 6,240,292 | 6,240,809 | California | Illinois | 1,782 | 10.92 | 7.56 | 3.35 | No |
+
+## Part 7 — Open-ended: logins at fixed shift-change times
+
+Computed facts only — interpretation belongs in INTERPRETATION.md.
+
+- Question: does anyone log in only at fixed times of day, rather than spread through the working day like everyone else?
+- Reference times: 06:00, 14:00, 22:00 — the changeovers of a three-shift, 8-hour schedule.
+- Measure: share of each employee's login attempts within 30 minutes of one of those times (and within 10 minutes, a tighter version). Scope: all attempts by usernames in employee_data.csv (Admin excluded).
+- Company-wide: 11.7% of employee attempts fall within 30 min of a shift time (4.7% within 10 min). The median employee logs in during 15 different hours of the day.
+- Employees with at least 50% of attempts at shift times: **2** (BCraney52, ACoskerry10)
+
+Top 10 employees by share of attempts at shift times:
+
+| UserName | Attempts | Within 30 min of a shift time | Within 10 min | Distinct hours used | Furthest from a shift time (min) | Failure rate |
+|---|---:|---:|---:|---:|---:|---:|
+| BCraney52 | 438 | 100.0% | 76.5% | 6 | 26 | 17.4% |
+| ACoskerry10 | 279 | 100.0% | 85.3% | 4 | 20 | 9.0% |
+| JDounbare47 | 1,175 | 49.8% | 37.8% | 7 | 188 | 30.0% |
+| CButcher12 | 1,067 | 48.5% | 37.2% | 8 | 183 | 31.8% |
+| AImesson81 | 3,317 | 41.6% | 29.0% | 15 | 205 | 6.6% |
+| EJeanneau51 | 10,526 | 35.9% | 12.0% | 18 | 240 | 82.0% |
+| TBeardall53 | 1,106 | 32.2% | 21.4% | 19 | 240 | 22.8% |
+| MPigny91 | 1,013 | 32.1% | 20.9% | 19 | 240 | 9.1% |
+| WDeller12 | 1,643 | 30.6% | 24.1% | 11 | 225 | 39.8% |
+| THanna86 | 905 | 30.2% | 24.1% | 11 | 217 | 22.9% |
+
+Highlighted employees — which shift times they use (a time counts if at least 15% of their attempts fall in its window) and how consistently:
+
+| UserName | EmployeeName | Shift times used | Active days | Days hitting all of them | Typical attempts per visit | First login (time of day) | Last login (time of day) |
+|---|---|---|---:|---:|---:|---|---|
+| BCraney52 | Berti Craney | 06:00, 14:00, 22:00 | 138 | 113 | 1 | 05:48:54 | 22:26:11 |
+| ACoskerry10 | Aldo Coskerry | 14:00, 22:00 | 139 | 117 | 1 | 13:48:47 | 22:16:59 |
+
+Top: share of attempts in each 10-minute slot of the day, highlighted employees vs. all other employees. Bottom: every login by the highlighted employees, by date and time of day.
+
+![Login times of day: fixed-time accounts vs. everyone else](charts/part7_fixed_time_logins.png)
 
 ## Data checks
 
