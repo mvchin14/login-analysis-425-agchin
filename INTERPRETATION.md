@@ -111,3 +111,36 @@ Either would be a control weakness: shared credentials destroy accountability, a
 **Worth escalating?** Yes, as a moderate finding for follow-up rather than an incident. It's specific, persistent and unexplained by anything in the data.
 
 **One additional check:** ask HR whether Berti Craney and Aldo Coskerry are shift supervisors or hold role-based positions, and ask IT whether any scheduled jobs or shared terminals authenticate with these two usernames.
+
+### Grading guide — other acceptable Part 7 findings
+
+Part 7 has no single right answer. **Any finding earns full credit if it meets all of these:**
+
+1. **It's new:** not a restatement of Parts 2–6. A new angle on a known event is fine if it adds information, e.g. confirming an attack from timestamps alone.
+2. **It's backed by data:** the student says what they computed and gives the numbers, ideally reproducibly (in `bot.py` / `FACTS.md`).
+3. **It states what normal looks like:** the finding is compared with a baseline (company-wide, or the user's own history), not just called "high" or "odd".
+4. **It considers an innocent explanation** before calling anything suspicious, and doesn't accuse anyone beyond what the log can show.
+5. **It reaches a judgment and a next step:** escalate or not, and one additional check that would resolve it.
+
+An honest "we looked at X, Y and Z and found nothing unusual" also meets the requirements if the checks are real and described. A finding that turns out to be a false lead also earns credit if the student explains how they resolved it.
+
+Findings verified against this data, any of which would be acceptable (figures checked against `data/` while building this key):
+
+| Finding | Key facts | What a strong answer says |
+|---|---|---|
+| **Logins at shift-change times** (the answer above) | BCraney52 and ACoskerry10 have 100% of attempts within 30 min of 06:00/14:00/22:00, against 11.7% company-wide | Possible shared role account or scheduled job; check with HR and IT |
+| **"Denver" used as a State value** | 143 rows have State = "Denver" instead of "Colorado": PExcell8 98, AFilon70 45 | A data-quality issue, not fraud; an audit should ask whether the log's own fields can be trusted |
+| **Timing as a bot signature** | EJeanneau51 has 80.2% of consecutive attempts ≤2 seconds apart; the highest real employee is 0.73% (GWhitelock12); `Admin` is 0% | Confirms both attacks from timestamps alone. One is "fast and loud", the other "slow and low", so automated doesn't always mean fast |
+| **Foreign IP footprint** | 430 of the file's 838 distinct IPs are outside the US, all belonging to `Admin` (330 IPs, about 4 attempts each) and EJeanneau51 (100 IPs, about 84 each); no foreign IP is shared between them or ever appears as a US address | A large IP count reflects attackers rotating addresses, not a large business footprint |
+| **DElson29 volume spikes** | 8,311 attempts over 150 days (mean 55.4/day), peaking at 215 on 7/13; always Illinois, 17 IPs | Genuinely ambiguous: busy day, scheduled job or delegated use. Names the data that would resolve it (job role) |
+| **Blank-start-date employees never log in** | The 3 employees with a blank StartDate (NNemrow20, ALewis1, DLunt07) are exactly the 3 active employees who never appear in the log | Incomplete HR records, not an access red flag |
+| **Most failures are quickly corrected typos** | 77% of failure streaks are a single failure; retries come about 20 seconds after a failure, against about 25 minutes between successes | A baseline that shows ordinary failures aren't suspicious; an unresolved streak by an active employee would be |
+| **Flat, high failure rate** | 19.85% overall, flat across hours and weekdays once attacks are excluded | Possible password-policy or usability issue; notes the rate is unusually uniform |
+| **No successful foreign logins** | Every non-US attempt is a failure by `Admin` or EJeanneau51 | A baseline and a monitoring rule: any successful non-US login should trigger review |
+| **Kansas round trips** | Several employees (e.g. DGrose49) repeatedly move about 492 miles while State stays "Kansas" | Only a true distance calculation catches this; probably two offices or IP-location noise |
+
+**Weaker answers** (partial credit unless taken a step further):
+- **IPs shared by many users** (up to 274). This looks alarming, but every shared IP is Illinois-only, consistent with office or ISP addressing. Full credit if the student checks geography and resolves it.
+- **Weekend-heavy users** (top about 14% against a 6.2% median). The signal is real but small, and is best reported as "noticed, not material".
+
+> **Note on the instructor notes (Finding 7):** the notes say every one of the 430 foreign IPs is "used exactly once". That doesn't match the data: only 24 are used once. The figures in the table above are the corrected version.
