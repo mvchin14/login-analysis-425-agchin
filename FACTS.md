@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:46:01
+- Generated: 2026-11-28 20:52:18
 
 ## Part 2 — Basic questions
 
@@ -203,6 +203,82 @@ Failed attempts by country (most first; ties A-Z):
 | Philippines | 1 | 0.08% |
 | Vietnam | 1 | 0.08% |
 | **Total** | **1,277** | **100.00%** |
+
+## Part 4 — Missing login records
+
+### a. Missing LogEntry numbers
+
+- Rule: LogEntry should increase by exactly 1 for every attempt, with no gaps. Every whole number from the lowest (5,042,020) to the highest (6,334,638) LogEntry that does not appear in the log is counted as missing.
+- Expected entries in that range: 1,292,619; present: 1,292,180; duplicate LogEntry values: 0
+- **Missing LogEntry numbers: 439**
+- Gaps (places where the sequence skips): 418
+  - 399 gap(s) of 1 missing number(s)
+  - 17 gap(s) of 2 missing number(s)
+  - 2 gap(s) of 3 missing number(s)
+- Full list, sorted ascending: [missing_log_entries.csv](missing_log_entries.csv) (column: MissingLogEntry)
+
+### b. Evidence about the missing records
+
+Computed facts only — the judgment about who deleted the records belongs in INTERPRETATION.md.
+
+- Gap dates (date of the record just before each gap): 13 distinct dates, 11 of them weekdays.
+
+Missing records per gap date:
+
+| GapDate | Day | Missing |
+|---|---|---:|
+| 2022-05-28 | Saturday | 36 |
+| 2022-05-30 | Monday | 1 |
+| 2022-05-31 | Tuesday | 20 |
+| 2022-06-01 | Wednesday | 56 |
+| 2022-06-02 | Thursday | 32 |
+| 2022-06-07 | Tuesday | 32 |
+| 2022-08-02 | Tuesday | 24 |
+| 2022-08-03 | Wednesday | 44 |
+| 2022-08-04 | Thursday | 63 |
+| 2022-08-05 | Friday | 12 |
+| 2022-08-06 | Saturday | 16 |
+| 2022-08-08 | Monday | 59 |
+| 2022-08-09 | Tuesday | 44 |
+
+Absence test: users active on at least 50% of the 142 non-gap weekdays (471 users), ranked by how often they appear on the 11 gap weekdays relative to other weekdays (lowest first). Top 10:
+
+| UserName | Active on other weekdays | Active on gap weekdays | Gap weekdays present |
+|---|---:|---:|---:|
+| DSketch54 | 79.6% | 0.0% | 0 |
+| MSwithenby12 | 93.0% | 54.5% | 6 |
+| RScottrell36 | 90.1% | 54.5% | 6 |
+| CLarderot58 | 88.7% | 54.5% | 6 |
+| ACoplestone43 | 88.0% | 54.5% | 6 |
+| DLibreros54 | 87.3% | 54.5% | 6 |
+| MCowdray63 | 86.6% | 54.5% | 6 |
+| BFredy3 | 85.2% | 54.5% | 6 |
+| SSpeariett40 | 85.2% | 54.5% | 6 |
+| BDysert16 | 84.5% | 54.5% | 6 |
+
+Profile of the user least present on gap dates (DSketch54) compared with the gaps:
+
+- DSketch54: 4,213 attempts over 122 active days = 34.5 attempts per active day.
+- Gaps: 439 missing records over 13 gap dates = 33.8 missing records per gap date.
+- Time of day: DSketch54's attempts fall between 11:48:47 and 23:59:42; the record just before each gap falls between 11:49:19 and 23:57:23; the whole log spans 04:11:00 to 23:59:59.
+
+Share by hour of day:
+
+| Hour | DSketch54 attempts | Gaps |
+|---|---:|---:|
+| 11:00 | 7.0% | 6.2% |
+| 12:00 | 13.4% | 14.8% |
+| 13:00 | 12.3% | 12.9% |
+| 14:00 | 10.4% | 11.7% |
+| 15:00 | 10.3% | 10.0% |
+| 16:00 | 9.4% | 9.8% |
+| 17:00 | 8.4% | 6.9% |
+| 18:00 | 7.0% | 7.7% |
+| 19:00 | 5.8% | 5.7% |
+| 20:00 | 5.3% | 5.0% |
+| 21:00 | 4.3% | 3.6% |
+| 22:00 | 3.7% | 2.6% |
+| 23:00 | 2.7% | 2.9% |
 
 ## Data checks
 

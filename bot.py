@@ -37,6 +37,7 @@ FACTS_FILE = REPO_DIR / "FACTS.md"
 CHARTS_DIR = REPO_DIR / "charts"  # Chart images, linked from FACTS.md by relative path.
 EMPLOYEE_LOGINS_FILE = REPO_DIR / "employee_logins.csv"  # Part 3a full list.
 POST_TERMINATION_FILE = REPO_DIR / "post_termination_logins.csv"  # Part 3c full list.
+MISSING_ENTRIES_FILE = REPO_DIR / "missing_log_entries.csv"  # Part 4a full list.
 NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
@@ -505,6 +506,147 @@ def part3e_non_employee_attempts(logins, employees):
     return lines
 
 
+def log_entry_gaps(logins):
+    """One row per gap in LogEntry: the records on either side and how many
+    numbers are missing. A gap's date is the Date of the record just before it."""
+    ordered = logins.sort_values("LogEntry").reset_index(drop=True)
+    step = ordered["LogEntry"].diff()
+    after = step[step > 1].index
+    return pd.DataFrame({
+        "BeforeEntry": ordered.loc[after - 1, "LogEntry"].values,
+        "AfterEntry": ordered.loc[after, "LogEntry"].values,
+        "Missing": (step[after] - 1).astype(int).values,
+        "GapDate": ordered.loc[after - 1, "Date"].values,
+        "BeforeTime": ordered.loc[after - 1, "Timestamp"].values,
+        "AfterTime": ordered.loc[after, "Timestamp"].values,
+    })
+
+
+def part4a_missing_log_entries(logins):
+    """Part 4a: every LogEntry number missing between the lowest and highest
+    LogEntry. Saves the full list to missing_log_entries.csv."""
+    lo, hi = int(logins["LogEntry"].min()), int(logins["LogEntry"].max())
+    present = set(logins["LogEntry"])
+    missing = [n for n in range(lo, hi + 1) if n not in present]
+    pd.DataFrame({"MissingLogEntry": missing}).to_csv(MISSING_ENTRIES_FILE, index=False)
+
+    gaps = log_entry_gaps(logins)
+    run_sizes = gaps["Missing"].value_counts().sort_index()
+    duplicates = int(logins["LogEntry"].duplicated().sum())
+    lines = [
+        "## Part 4 — Missing login records",
+        "",
+        "### a. Missing LogEntry numbers",
+        "",
+        "- Rule: LogEntry should increase by exactly 1 for every attempt, with no gaps."
+        f" Every whole number from the lowest ({lo:,}) to the highest ({hi:,})"
+        " LogEntry that does not appear in the log is counted as missing.",
+        f"- Expected entries in that range: {hi - lo + 1:,}; present: {len(present):,};"
+        f" duplicate LogEntry values: {duplicates}",
+        f"- **Missing LogEntry numbers: {len(missing):,}**",
+        f"- Gaps (places where the sequence skips): {len(gaps):,}",
+    ]
+    for size, count in run_sizes.items():
+        lines.append(f"  - {count:,} gap(s) of {size} missing number(s)")
+    lines.append(
+        f"- Full list, sorted ascending: [{MISSING_ENTRIES_FILE.name}]"
+        f"({MISSING_ENTRIES_FILE.name}) (column: MissingLogEntry)"
+    )
+    return lines
+
+
+def part4b_deletion_evidence(logins, min_activity=0.5, top_n=10):
+    """Part 4b: computed evidence about whose records are missing. Reports
+    facts only; the judgment about who deleted them is made elsewhere."""
+    gaps = log_entry_gaps(logins)
+    gap_dates = set(pd.to_datetime(gaps["GapDate"]))
+    per_date = gaps.groupby("GapDate")["Missing"].sum()
+
+    # Absence test on weekdays: how often do regular users appear on gap dates?
+    weekday_logins = logins[logins["Date"].dt.dayofweek < 5]
+    is_gap = weekday_logins["Date"].isin(gap_dates)
+    gap_weekdays = weekday_logins.loc[is_gap, "Date"].nunique()
+    other_weekdays = weekday_logins.loc[~is_gap, "Date"].nunique()
+    user_days = weekday_logins[["UserName", "Date"]].drop_duplicates()
+    user_days["Gap"] = user_days["Date"].isin(gap_dates)
+    presence = user_days.groupby("UserName")["Gap"].agg(
+        GapWeekdays="sum", OtherWeekdays=lambda g: int((~g).sum())
+    )
+    presence["Share of other weekdays"] = presence["OtherWeekdays"] / other_weekdays
+    presence["Share of gap weekdays"] = presence["GapWeekdays"] / gap_weekdays
+    regular = presence[presence["Share of other weekdays"] >= min_activity].copy()
+    regular["Ratio"] = regular["Share of gap weekdays"] / regular["Share of other weekdays"]
+    regular = regular.sort_values(["Ratio", "UserName"]).reset_index()
+
+    absence_table = pd.DataFrame({
+        "UserName": regular["UserName"],
+        "Active on other weekdays": regular["Share of other weekdays"].map(lambda v: f"{v * 100:.1f}%"),
+        "Active on gap weekdays": regular["Share of gap weekdays"].map(lambda v: f"{v * 100:.1f}%"),
+        "Gap weekdays present": regular["GapWeekdays"].astype(int),
+    }).head(top_n)
+
+    lines = [
+        "### b. Evidence about the missing records",
+        "",
+        "Computed facts only — the judgment about who deleted the records belongs"
+        " in INTERPRETATION.md.",
+        "",
+        f"- Gap dates (date of the record just before each gap): {len(per_date)}"
+        f" distinct dates, {gap_weekdays} of them weekdays.",
+        "",
+        "Missing records per gap date:",
+        "",
+    ]
+    date_table = pd.DataFrame({
+        "GapDate": [d.strftime("%Y-%m-%d") for d in per_date.index],
+        "Day": [d.day_name() for d in per_date.index],
+        "Missing": per_date.values.astype(int),
+    })
+    lines += markdown_table(date_table)
+    lines += [
+        "",
+        f"Absence test: users active on at least {min_activity * 100:.0f}% of the"
+        f" {other_weekdays} non-gap weekdays ({len(regular)} users), ranked by how"
+        f" often they appear on the {gap_weekdays} gap weekdays relative to other"
+        f" weekdays (lowest first). Top {top_n}:",
+        "",
+    ]
+    lines += markdown_table(absence_table)
+
+    # Profile of the user who appears least on gap dates, compared with the gaps.
+    candidate = regular.loc[0, "UserName"]
+    rows = logins[logins["UserName"] == candidate]
+    per_active_day = len(rows) / rows["Date"].nunique()
+    per_gap_date = gaps["Missing"].sum() / len(per_date)
+    cand_hours = rows["Timestamp"].dt.hour.value_counts(normalize=True)
+    gap_hours = pd.to_datetime(gaps["BeforeTime"]).dt.hour.value_counts(normalize=True)
+    hours = sorted(set(cand_hours.index) | set(gap_hours.index))
+    hour_table = pd.DataFrame({
+        "Hour": [f"{h:02d}:00" for h in hours],
+        f"{candidate} attempts": [f"{cand_hours.get(h, 0) * 100:.1f}%" for h in hours],
+        "Gaps": [f"{gap_hours.get(h, 0) * 100:.1f}%" for h in hours],
+    })
+    lines += [
+        "",
+        f"Profile of the user least present on gap dates ({candidate}) compared with the gaps:",
+        "",
+        f"- {candidate}: {len(rows):,} attempts over {rows['Date'].nunique()} active"
+        f" days = {per_active_day:.1f} attempts per active day.",
+        f"- Gaps: {int(gaps['Missing'].sum()):,} missing records over {len(per_date)}"
+        f" gap dates = {per_gap_date:.1f} missing records per gap date.",
+        f"- Time of day: {candidate}'s attempts fall between"
+        f" {rows['LoginTime'].min()} and {rows['LoginTime'].max()}; the record just"
+        f" before each gap falls between {gaps['BeforeTime'].dt.strftime('%H:%M:%S').min()}"
+        f" and {gaps['BeforeTime'].dt.strftime('%H:%M:%S').max()}; the whole log spans"
+        f" {logins['LoginTime'].min()} to {logins['LoginTime'].max()}.",
+        "",
+        "Share by hour of day:",
+        "",
+    ]
+    lines += markdown_table(hour_table)
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -684,6 +826,9 @@ def main():
         + part3d_inactive_employees(logins, employees)
         + [""]
         + part3e_non_employee_attempts(logins, employees),
+        part4a_missing_log_entries(logins)
+        + [""]
+        + part4b_deletion_evidence(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)
