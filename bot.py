@@ -412,6 +412,60 @@ def part3c_post_termination_logins(logins, employees):
     return lines
 
 
+def part3d_inactive_employees(logins, employees, min_days=30):
+    """Part 3d: non-terminated employees with at least one login whose last
+    successful login was 30 or more days before TODAY."""
+    active_names = set(employees.loc[employees["EndDate"].isna(), "UserName"])
+    active_logins = logins[logins["UserName"].isin(active_names)]
+    in_scope = active_logins["UserName"].nunique()
+
+    def last_login_gaps(rows):
+        last = rows.groupby("UserName")["Date"].max()
+        return last, (TODAY - last).dt.days
+
+    last_success, days = last_login_gaps(
+        active_logins[active_logins["LoginSuccess"] == "Success"]
+    )
+    flagged = pd.DataFrame({
+        "UserName": last_success.index,
+        "LastLoginDate": last_success.dt.strftime("%Y-%m-%d").values,
+        "TimeToLogin": days.values.astype(int),
+    })
+    flagged = flagged[flagged["TimeToLogin"] >= min_days].sort_values(
+        ["TimeToLogin", "UserName"], ascending=[False, True]
+    )
+    # Employees in scope with attempts but no successful login at all.
+    never_succeeded = sorted(set(active_logins["UserName"]) - set(last_success.index))
+
+    # Cross-check: same rule using the last attempt of any kind.
+    _, any_days = last_login_gaps(active_logins)
+    any_flagged = set(any_days[any_days >= min_days].index)
+    same = any_flagged == set(flagged["UserName"])
+
+    lines = [
+        "### d. Inactive accounts (not terminated, no login for 30+ days)",
+        "",
+        "- Who: employees with a blank EndDate (not terminated) who have at least one"
+        f" login attempt in the log ({in_scope:,} employees). Admin is not an employee"
+        " and is not included.",
+        "- LastLoginDate: the date of the employee's last **successful** login.",
+        f"- TimeToLogin: days from LastLoginDate to {TODAY:%Y-%m-%d} (always positive).",
+        f"- Flagged if TimeToLogin is {min_days} days or more. Sorted by TimeToLogin"
+        " (highest first); ties by UserName (A-Z).",
+        "- Cross-check: using the last attempt of any kind (success or failure)"
+        + (" flags the same employees." if same else
+           f" flags a different set: {', '.join(sorted(any_flagged)) or 'none'}."),
+    ]
+    if never_succeeded:
+        lines.append(
+            "- In scope but with no successful login at all (not in the table):"
+            f" {', '.join(never_succeeded)}"
+        )
+    lines += ["", f"Employees flagged: {len(flagged)}", ""]
+    lines += markdown_table(flagged)
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -584,7 +638,9 @@ def main():
         + [""]
         + part3b_failure_rate_ranking(logins, employees)
         + [""]
-        + part3c_post_termination_logins(logins, employees),
+        + part3c_post_termination_logins(logins, employees)
+        + [""]
+        + part3d_inactive_employees(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)

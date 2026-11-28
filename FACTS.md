@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:42:29
+- Generated: 2026-11-28 20:44:28
 
 ## Part 2 — Basic questions
 
@@ -130,6 +130,21 @@ Per-employee summary (most logins first):
 | Dennie Olech | DOlech99 | 2022-09-28 | 440 | 409 | 2022-09-29 | 2022-11-30 |
 | Hugues MacMenamin | HMacMenamin51 | 2022-11-18 | 319 | 239 | 2022-11-21 | 2022-11-30 |
 | Richard Giannoni | RGiannoni72 | 2022-11-22 | 123 | 97 | 2022-11-23 | 2022-11-30 |
+
+### d. Inactive accounts (not terminated, no login for 30+ days)
+
+- Who: employees with a blank EndDate (not terminated) who have at least one login attempt in the log (466 employees). Admin is not an employee and is not included.
+- LastLoginDate: the date of the employee's last **successful** login.
+- TimeToLogin: days from LastLoginDate to 2022-12-01 (always positive).
+- Flagged if TimeToLogin is 30 days or more. Sorted by TimeToLogin (highest first); ties by UserName (A-Z).
+- Cross-check: using the last attempt of any kind (success or failure) flags the same employees.
+
+Employees flagged: 2
+
+| UserName | LastLoginDate | TimeToLogin |
+|---|---|---:|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
 
 ## Data checks
 
