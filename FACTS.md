@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:15:47
+- Generated: 2026-11-28 20:20:46
 
 ## Part 2 — Basic questions
 
@@ -35,9 +35,28 @@
 
 ### d. Average login attempts per employee per active day
 
-- Definition: every username in the log, including Admin; an active day is a date with at least one attempt by that user (days with no attempts are not counted); pooled average = total attempts / total user-days
+**Main answer — per active day**
+
+- Who: every username in the log, including Admin.
+- Active day: a date on which that user made at least one login attempt (success or failure). Days with no attempts are not counted.
+- Calculation: pooled average = total attempts / total user-days (one user-day = one user on one active date).
 - Attempts: 1,292,180 over 65,795 user-days
-- Average: 19.64
+- **Average: 19.64**
+
+**Alternative — per employed day** (for comparison; not the main answer)
+
+- Period: the log's date range, 2022-05-01 to 2022-11-30 (214 days).
+- Employees: everyone in employee_data.csv whose employment overlaps that period (470 employees). Employees with a blank StartDate (3) are left out because their employed days can't be measured.
+- Employed day: every day from StartDate through EndDate, both included, limited to the period above. A blank EndDate means employed through the end of the period. Days with no login attempts are counted.
+- Attempts counted: only attempts an employee made on one of their own employed days. 4,595 employee attempts made on days outside employment (before StartDate or after EndDate) are left out.
+- Admin: not an employee, so it is reported separately, with every day in the period as its denominator (214 days).
+- Calculation: pooled average = attempts / days.
+
+| Group | Attempts | Days | Average |
+|---|---:|---:|---:|
+| Employees (per employed day) | 1,286,308 | 100,440 | 12.81 |
+| Admin (per day in period) | 1,277 | 214 | 5.97 |
+| Employees + Admin combined | 1,287,585 | 100,654 | 12.79 |
 
 ## Data checks
 

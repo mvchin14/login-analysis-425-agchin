@@ -130,25 +130,90 @@ def part2c_attempts_by_day_of_week(logins):
     return lines
 
 
-def part2d_avg_attempts_per_active_day(logins):
+def part2d_avg_attempts_per_active_day(logins, employees):
     """Part 2d: average login attempts per user per active day (2 dp).
 
-    Every username in the log counts, including Admin. A user's active days
-    are the dates on which they made at least one attempt (success or
-    failure); days with no attempts are not counted. Pooled average: total
-    attempts / total user-days.
+    Main answer: every username in the log counts, including Admin. A user's
+    active days are the dates on which they made at least one attempt
+    (success or failure); days with no attempts are not counted. Pooled
+    average = total attempts / total user-days.
+
+    Alternative: per employed day. See the FACTS.md text below for the
+    exact definition.
     """
+    # --- Main answer: per active day (days with at least one attempt) ---
     attempts = len(logins)
     user_days = len(logins[["UserName", "Date"]].drop_duplicates())
     avg = round(attempts / user_days, 2)
+
+    # --- Alternative: per employed day ---
+    window_start, window_end = logins["Date"].min(), logins["Date"].max()
+    window_days = (window_end - window_start).days + 1
+
+    known_start = employees[employees["StartDate"].notna()].copy()
+    blank_start = employees[employees["StartDate"].isna()]
+    # Employment clipped to the log window; blank EndDate = employed through the window's end.
+    emp_from = known_start["StartDate"].clip(lower=window_start)
+    emp_to = known_start["EndDate"].fillna(window_end).clip(upper=window_end)
+    known_start["EmployedDays"] = ((emp_to - emp_from).dt.days + 1).clip(lower=0)
+    in_window = known_start[known_start["EmployedDays"] > 0]
+    employed_days = int(in_window["EmployedDays"].sum())
+
+    joined = logins.merge(
+        in_window[["UserName", "StartDate", "EndDate"]], on="UserName", how="inner"
+    )
+    on_employed_day = (joined["Date"] >= joined["StartDate"]) & (
+        joined["EndDate"].isna() | (joined["Date"] <= joined["EndDate"])
+    )
+    emp_attempts = int(on_employed_day.sum())
+
+    employee_names = set(employees["UserName"])
+    employee_logins = logins[logins["UserName"].isin(employee_names)]
+    excluded_attempts = len(employee_logins) - emp_attempts
+    admin_attempts = int((logins["UserName"] == "Admin").sum())
+
+    emp_avg = round(emp_attempts / employed_days, 2)
+    admin_avg = round(admin_attempts / window_days, 2)
+    combined_avg = round(
+        (emp_attempts + admin_attempts) / (employed_days + window_days), 2
+    )
+
     return [
         "### d. Average login attempts per employee per active day",
         "",
-        "- Definition: every username in the log, including Admin; an active day is"
-        " a date with at least one attempt by that user (days with no attempts are"
-        " not counted); pooled average = total attempts / total user-days",
+        "**Main answer — per active day**",
+        "",
+        "- Who: every username in the log, including Admin.",
+        "- Active day: a date on which that user made at least one login attempt"
+        " (success or failure). Days with no attempts are not counted.",
+        "- Calculation: pooled average = total attempts / total user-days"
+        " (one user-day = one user on one active date).",
         f"- Attempts: {attempts:,} over {user_days:,} user-days",
-        f"- Average: {avg:.2f}",
+        f"- **Average: {avg:.2f}**",
+        "",
+        "**Alternative — per employed day** (for comparison; not the main answer)",
+        "",
+        f"- Period: the log's date range, {window_start:%Y-%m-%d} to {window_end:%Y-%m-%d}"
+        f" ({window_days} days).",
+        f"- Employees: everyone in employee_data.csv whose employment overlaps that"
+        f" period ({len(in_window):,} employees). Employees with a blank StartDate"
+        f" ({len(blank_start)}) are left out because their employed days can't be measured.",
+        "- Employed day: every day from StartDate through EndDate, both included,"
+        " limited to the period above. A blank EndDate means employed through the"
+        " end of the period. Days with no login attempts are counted.",
+        "- Attempts counted: only attempts an employee made on one of their own"
+        f" employed days. {excluded_attempts:,} employee attempts made on days outside"
+        " employment (before StartDate or after EndDate) are left out.",
+        "- Admin: not an employee, so it is reported separately, with every day in"
+        f" the period as its denominator ({window_days} days).",
+        "- Calculation: pooled average = attempts / days.",
+        "",
+        "| Group | Attempts | Days | Average |",
+        "|---|---:|---:|---:|",
+        f"| Employees (per employed day) | {emp_attempts:,} | {employed_days:,} | {emp_avg:.2f} |",
+        f"| Admin (per day in period) | {admin_attempts:,} | {window_days:,} | {admin_avg:.2f} |",
+        f"| Employees + Admin combined | {emp_attempts + admin_attempts:,}"
+        f" | {employed_days + window_days:,} | {combined_avg:.2f} |",
     ]
 
 
@@ -255,7 +320,7 @@ def main():
         + [""]
         + part2c_attempts_by_day_of_week(logins)
         + [""]
-        + part2d_avg_attempts_per_active_day(logins),
+        + part2d_avg_attempts_per_active_day(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)
