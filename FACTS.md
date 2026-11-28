@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:20:46
+- Generated: 2026-11-28 20:33:21
 
 ## Part 2 — Basic questions
 
@@ -57,6 +57,60 @@
 | Employees (per employed day) | 1,286,308 | 100,440 | 12.81 |
 | Admin (per day in period) | 1,277 | 214 | 5.97 |
 | Employees + Admin combined | 1,287,585 | 100,654 | 12.79 |
+
+## Part 3 — Employee analysis
+
+### a. Successful and failed logins per employee
+
+- Join: every employee in employee_data.csv, matched to the log on UserName (0 if no attempts), plus every username in the log that has no employee record, shown with EmployeeName "(not in employee file)".
+- Counts include all of a user's attempts in the log, including any made outside their employment dates.
+- Sorted by SuccessfulLogins (highest first); ties by FailedLogins (highest first), then UserName (A-Z).
+- Full list (1,475 rows): [employee_logins.csv](employee_logins.csv)
+- Employees: 1,474 (471 with at least one attempt, 1,003 with none)
+- Usernames not in the employee file: 1
+  - Admin: 0 successful, 1,277 failed
+- Totals: 1,035,745 successful + 256,435 failed = 1,292,180 (matches Part 2a: 1,292,180)
+
+Top 10 by successful logins:
+
+| UserName | EmployeeName | SuccessfulLogins | FailedLogins |
+|---|---|---:|---:|
+| CGonnin6 | Cullie Gonnin | 10,491 | 1,074 |
+| NLax62 | Nadeen Lax | 9,301 | 985 |
+| GWhitelock12 | Gil Whitelock | 8,996 | 2,402 |
+| SBenito53 | Son Benito | 8,481 | 2,235 |
+| GEmons23 | Garrek Emons | 8,469 | 3,173 |
+| BFateley41 | Baxie Fateley | 8,291 | 529 |
+| BMacLleese55 | Babbette MacLleese | 8,159 | 2,716 |
+| GWenban49 | Georgetta Wenban | 7,829 | 1,351 |
+| IAbberley18 | Ilyssa Abberley | 7,796 | 1,163 |
+| MPhillpot35 | Meagan Phillpot | 7,528 | 781 |
+
+### b. Failure rate by username
+
+- Who: every username that appears at least once in the log, whether or not it matches an employee (472 usernames).
+- Failure rate = failed attempts / total attempts for that username.
+- Sorted by failure rate (highest first); ties by total attempts (highest first), then UserName (A-Z).
+
+Top 15:
+
+| Rank | UserName | EmployeeName | FailedLogins | TotalAttempts | FailureRate |
+|---:|---|---|---:|---:|---|
+| 1 | Admin | (not in employee file) | 1,277 | 1,277 | 100.00% |
+| 2 | EJeanneau51 | Evyn Jeanneau | 8,630 | 10,526 | 81.99% |
+| 3 | ABragger43 | Adele Bragger | 1,429 | 2,504 | 57.07% |
+| 4 | LEvennett22 | Leyla Evennett | 786 | 1,473 | 53.36% |
+| 5 | MVedeniktov67 | Margery Vedeniktov | 1,218 | 2,569 | 47.41% |
+| 6 | GDunstone64 | Galvin Dunstone | 1,215 | 2,580 | 47.09% |
+| 7 | MCowdray63 | Moses Cowdray | 570 | 1,239 | 46.00% |
+| 8 | EMaclaine19 | Ebba Maclaine | 1,008 | 2,235 | 45.10% |
+| 9 | SSpeariett40 | Stafford Speariett | 580 | 1,320 | 43.94% |
+| 10 | EDoveston85 | Emelina Doveston | 1,748 | 4,220 | 41.42% |
+| 11 | JGuerra86 | Jarrod Guerra | 928 | 2,266 | 40.95% |
+| 12 | WDeller12 | Westbrooke Deller | 654 | 1,643 | 39.81% |
+| 13 | ZGirodias96 | Zollie Girodias | 816 | 2,090 | 39.04% |
+| 14 | LMaylor89 | Lyndell Maylor | 510 | 1,356 | 37.61% |
+| 15 | MForrestor62 | Marcello Forrestor | 427 | 1,161 | 36.78% |
 
 ## Data checks
 

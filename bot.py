@@ -33,6 +33,8 @@ LOGIN_FILE = DATA_DIR / "login_log.csv.gz"
 EMPLOYEE_FILE = DATA_DIR / "employee_data.csv"
 FACTS_FILE = REPO_DIR / "FACTS.md"
 CHARTS_DIR = REPO_DIR / "charts"  # Chart images, linked from FACTS.md by relative path.
+EMPLOYEE_LOGINS_FILE = REPO_DIR / "employee_logins.csv"  # Part 3a full list.
+NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames like Admin.
 
 # Chart styling
 BAR_COLOR = "#257de0"
@@ -217,6 +219,117 @@ def part2d_avg_attempts_per_active_day(logins, employees):
     ]
 
 
+def login_counts_by_user(logins):
+    """Successful, failed and total attempts for every username in the log."""
+    counts = (
+        logins.groupby(["UserName", "LoginSuccess"]).size()
+        .unstack(fill_value=0)
+        .reindex(columns=["Success", "Failure"], fill_value=0)
+        .rename(columns={"Success": "SuccessfulLogins", "Failure": "FailedLogins"})
+    )
+    counts["TotalAttempts"] = counts["SuccessfulLogins"] + counts["FailedLogins"]
+    return counts
+
+
+def employee_names(employees):
+    """UserName -> "FirstName LastName" from the employee file."""
+    return (employees["FirstName"] + " " + employees["LastName"]).set_axis(
+        employees["UserName"]
+    )
+
+
+def part3a_employee_login_counts(logins, employees):
+    """Part 3a: successful and failed logins for every employee, plus any
+    username in the log that isn't in the employee file (Admin). Saves the
+    full list to employee_logins.csv."""
+    counts = login_counts_by_user(logins)
+    names = employee_names(employees)
+
+    # Every employee (0 if no attempts), then log usernames with no employee record.
+    usernames = list(employees["UserName"]) + [
+        u for u in counts.index if u not in set(names.index)
+    ]
+    table = pd.DataFrame({"UserName": usernames})
+    table["EmployeeName"] = table["UserName"].map(names).fillna(NOT_IN_EMPLOYEE_FILE)
+    for col in ("SuccessfulLogins", "FailedLogins"):
+        table[col] = table["UserName"].map(counts[col]).fillna(0).astype(int)
+    table = table.sort_values(
+        ["SuccessfulLogins", "FailedLogins", "UserName"],
+        ascending=[False, False, True],
+    ).reset_index(drop=True)
+    table.to_csv(EMPLOYEE_LOGINS_FILE, index=False)
+
+    is_employee = table["EmployeeName"] != NOT_IN_EMPLOYEE_FILE
+    emp = table[is_employee]
+    active = emp[(emp["SuccessfulLogins"] + emp["FailedLogins"]) > 0]
+    others = table[~is_employee]
+    total_success = int(table["SuccessfulLogins"].sum())
+    total_failed = int(table["FailedLogins"].sum())
+
+    lines = [
+        "### a. Successful and failed logins per employee",
+        "",
+        "- Join: every employee in employee_data.csv, matched to the log on UserName"
+        " (0 if no attempts), plus every username in the log that has no employee"
+        f" record, shown with EmployeeName \"{NOT_IN_EMPLOYEE_FILE}\".",
+        "- Counts include all of a user's attempts in the log, including any made"
+        " outside their employment dates.",
+        "- Sorted by SuccessfulLogins (highest first); ties by FailedLogins (highest"
+        " first), then UserName (A-Z).",
+        f"- Full list ({len(table):,} rows):"
+        f" [{EMPLOYEE_LOGINS_FILE.name}]({EMPLOYEE_LOGINS_FILE.name})",
+        f"- Employees: {len(emp):,} ({len(active):,} with at least one attempt,"
+        f" {len(emp) - len(active):,} with none)",
+        f"- Usernames not in the employee file: {len(others)}"
+        + "".join(
+            f"\n  - {r.UserName}: {r.SuccessfulLogins:,} successful,"
+            f" {r.FailedLogins:,} failed"
+            for r in others.itertuples()
+        ),
+        f"- Totals: {total_success:,} successful + {total_failed:,} failed ="
+        f" {total_success + total_failed:,} (matches Part 2a: {len(logins):,})",
+        "",
+        "Top 10 by successful logins:",
+        "",
+    ]
+    lines += markdown_table(table.head(10))
+    return lines
+
+
+def part3b_failure_rate_ranking(logins, employees, top_n=15):
+    """Part 3b: failure rate (failed / total attempts) for every username that
+    appears in the log, employee or not. Shows the top 15."""
+    counts = login_counts_by_user(logins)
+    names = employee_names(employees)
+    ranking = counts.reset_index()
+    ranking["EmployeeName"] = ranking["UserName"].map(names).fillna(NOT_IN_EMPLOYEE_FILE)
+    ranking["FailureRate"] = ranking["FailedLogins"] / ranking["TotalAttempts"]
+    ranking = ranking.sort_values(
+        ["FailureRate", "TotalAttempts", "UserName"], ascending=[False, False, True]
+    ).reset_index(drop=True)
+    ranking.insert(0, "Rank", ranking.index + 1)
+
+    top = ranking.head(top_n)[
+        ["Rank", "UserName", "EmployeeName", "FailedLogins", "TotalAttempts", "FailureRate"]
+    ].copy()
+    top["FailureRate"] = (top["FailureRate"] * 100).map(lambda v: f"{v:.2f}%")
+
+    lines = [
+        "### b. Failure rate by username",
+        "",
+        "- Who: every username that appears at least once in the log, whether or not"
+        f" it matches an employee ({len(ranking):,} usernames).",
+        "- Failure rate = failed attempts / total attempts for that username.",
+        "- Sorted by failure rate (highest first); ties by total attempts (highest"
+        " first), then UserName (A-Z).",
+        "",
+        f"Top {top_n}:",
+        "",
+    ]
+    lines += markdown_table(top)
+    return lines
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -290,6 +403,23 @@ def bar_chart(labels, values, title, ylabel, filename):
     return path.relative_to(REPO_DIR).as_posix()
 
 
+def markdown_table(df):
+    """Render a DataFrame as Markdown table lines (numbers right-aligned,
+    integers with thousands separators)."""
+    header = "| " + " | ".join(df.columns) + " |"
+    align = "|" + "|".join(
+        "---:" if pd.api.types.is_numeric_dtype(df[c]) else "---" for c in df.columns
+    ) + "|"
+    rows = []
+    for _, row in df.iterrows():
+        cells = [
+            f"{v:,}" if isinstance(v, (int,)) or pd.api.types.is_integer(v) else str(v)
+            for v in row
+        ]
+        rows.append("| " + " | ".join(cells) + " |")
+    return [header, align] + rows
+
+
 def write_facts(sections):
     """Rewrite FACTS.md from scratch with every section's lines."""
     header = [
@@ -321,6 +451,10 @@ def main():
         + part2c_attempts_by_day_of_week(logins)
         + [""]
         + part2d_avg_attempts_per_active_day(logins, employees),
+        ["## Part 3 — Employee analysis", ""]
+        + part3a_employee_login_counts(logins, employees)
+        + [""]
+        + part3b_failure_rate_ranking(logins, employees),
         data_checks(logins, employees),
     ]
     write_facts(sections)
