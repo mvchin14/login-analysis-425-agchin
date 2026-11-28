@@ -10,7 +10,7 @@ NETID = "agchin"
 #
 # The bot never modifies the files in data/ or INTERPRETATION.md.
 #
-# Requires: pandas, matplotlib  (pip install pandas matplotlib)
+# Requires: pandas, matplotlib  (pip install -r requirements.txt)
 
 from datetime import datetime
 from pathlib import Path
