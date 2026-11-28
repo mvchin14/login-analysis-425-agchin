@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:33:21
+- Generated: 2026-11-28 20:37:18
 
 ## Part 2 — Basic questions
 
@@ -111,6 +111,8 @@ Top 15:
 | 13 | ZGirodias96 | Zollie Girodias | 816 | 2,090 | 39.04% |
 | 14 | LMaylor89 | Lyndell Maylor | 510 | 1,356 | 37.61% |
 | 15 | MForrestor62 | Marcello Forrestor | 427 | 1,161 | 36.78% |
+
+![Top 15 usernames by failure rate](charts/part3b_failure_rate_top15.png)
 
 ## Data checks
 

@@ -18,7 +18,9 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")  # Render charts to files; no display needed.
+import matplotlib.patches
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 import pandas as pd
 
 # ---------------------------------------------------------------------------
@@ -38,6 +40,7 @@ NOT_IN_EMPLOYEE_FILE = "(not in employee file)"  # EmployeeName for usernames li
 
 # Chart styling
 BAR_COLOR = "#257de0"
+HIGHLIGHT_COLOR = "#f47230"  # Second series color, e.g. usernames not in the employee file.
 TEXT_COLOR = "#191919"
 MUTED_COLOR = "#666666"
 GRID_COLOR = "#e5e5e5"
@@ -309,6 +312,21 @@ def part3b_failure_rate_ranking(logins, employees, top_n=15):
     ).reset_index(drop=True)
     ranking.insert(0, "Rank", ranking.index + 1)
 
+    overall_rate = (logins["LoginSuccess"] == "Failure").mean()
+    top_rows = ranking.head(top_n)
+    chart = horizontal_bar_chart(
+        labels=top_rows["UserName"].tolist(),
+        values=(top_rows["FailureRate"] * 100).tolist(),
+        highlight=(top_rows["EmployeeName"] == NOT_IN_EMPLOYEE_FILE).tolist(),
+        base_label="Employee",
+        highlight_label="Not in employee file",
+        reference=overall_rate * 100,
+        reference_label=f"All attempts: {overall_rate * 100:.2f}%",
+        title=f"Top {top_n} usernames by failure rate",
+        xlabel="Failure rate (failed ÷ total attempts)",
+        filename="part3b_failure_rate_top15.png",
+    )
+
     top = ranking.head(top_n)[
         ["Rank", "UserName", "EmployeeName", "FailedLogins", "TotalAttempts", "FailureRate"]
     ].copy()
@@ -327,6 +345,7 @@ def part3b_failure_rate_ranking(logins, employees, top_n=15):
         "",
     ]
     lines += markdown_table(top)
+    lines += ["", f"![Top {top_n} usernames by failure rate]({chart})"]
     return lines
 
 
@@ -396,6 +415,52 @@ def bar_chart(labels, values, title, ylabel, filename):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(MUTED_COLOR)
     ax.tick_params(colors=MUTED_COLOR, length=0)
+    fig.tight_layout()
+    path = CHARTS_DIR / filename
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
+def horizontal_bar_chart(labels, values, highlight, base_label, highlight_label,
+                         reference, reference_label, title, xlabel, filename):
+    """Save a ranked horizontal bar chart of percentages (first label at the
+    top) to charts/ and return its path relative to FACTS.md.
+
+    Bars where `highlight` is True use HIGHLIGHT_COLOR; a dashed vertical line
+    marks `reference`. Each bar is labelled with its value.
+    """
+    CHARTS_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 0.38 * len(labels) + 1.6), dpi=150)
+    y = range(len(labels))
+    colors = [HIGHLIGHT_COLOR if h else BAR_COLOR for h in highlight]
+    ax.barh(y, values, color=colors, height=0.7, zorder=2)
+    ax.set_yticks(list(y), labels)
+    ax.set_xlim(0, 100)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    for yi, v in zip(y, values):
+        ax.text(min(v, 100) + 1, yi, f"{v:.2f}%", va="center", fontsize=8,
+                color=TEXT_COLOR, clip_on=False)
+
+    ax.axvline(reference, color=MUTED_COLOR, linestyle="--", linewidth=1, zorder=3)
+    ax.set_ylim(len(labels) - 0.5, -1.2)  # Room above rank 1 for the reference label.
+    ax.text(reference + 1, -0.75, reference_label, fontsize=8,
+            color=MUTED_COLOR, va="center")
+
+    handles = [matplotlib.patches.Patch(color=BAR_COLOR, label=base_label)]
+    if any(highlight):
+        handles.append(matplotlib.patches.Patch(color=HIGHLIGHT_COLOR, label=highlight_label))
+    ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=8,
+              labelcolor=TEXT_COLOR)
+
+    ax.set_title(title, color=TEXT_COLOR, fontsize=13, loc="left", pad=12)
+    ax.set_xlabel(xlabel, color=MUTED_COLOR)
+    ax.grid(axis="x", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(MUTED_COLOR)
+    ax.tick_params(colors=MUTED_COLOR, length=0)
+    ax.tick_params(axis="y", labelcolor=TEXT_COLOR)
     fig.tight_layout()
     path = CHARTS_DIR / filename
     fig.savefig(path)
