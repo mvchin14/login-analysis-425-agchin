@@ -130,6 +130,28 @@ def part2c_attempts_by_day_of_week(logins):
     return lines
 
 
+def part2d_avg_attempts_per_active_day(logins):
+    """Part 2d: average login attempts per user per active day (2 dp).
+
+    Every username in the log counts, including Admin. A user's active days
+    are the dates on which they made at least one attempt (success or
+    failure); days with no attempts are not counted. Pooled average: total
+    attempts / total user-days.
+    """
+    attempts = len(logins)
+    user_days = len(logins[["UserName", "Date"]].drop_duplicates())
+    avg = round(attempts / user_days, 2)
+    return [
+        "### d. Average login attempts per employee per active day",
+        "",
+        "- Definition: every username in the log, including Admin; an active day is"
+        " a date with at least one attempt by that user (days with no attempts are"
+        " not counted); pooled average = total attempts / total user-days",
+        f"- Attempts: {attempts:,} over {user_days:,} user-days",
+        f"- Average: {avg:.2f}",
+    ]
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -231,7 +253,9 @@ def main():
         + [""]
         + part2b_failure_percentage(logins)
         + [""]
-        + part2c_attempts_by_day_of_week(logins),
+        + part2c_attempts_by_day_of_week(logins)
+        + [""]
+        + part2d_avg_attempts_per_active_day(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)

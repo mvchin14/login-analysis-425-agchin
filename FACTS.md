@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:10:04
+- Generated: 2026-11-28 20:15:47
 
 ## Part 2 — Basic questions
 
@@ -32,6 +32,12 @@
 | **Total** | **1,292,180** | **214** | |
 
 ![Login attempts by day of week](charts/part2c_day_of_week.png)
+
+### d. Average login attempts per employee per active day
+
+- Definition: every username in the log, including Admin; an active day is a date with at least one attempt by that user (days with no attempts are not counted); pooled average = total attempts / total user-days
+- Attempts: 1,292,180 over 65,795 user-days
+- Average: 19.64
 
 ## Data checks
 
