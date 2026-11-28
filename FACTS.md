@@ -5,13 +5,18 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 20:03:34
+- Generated: 2026-11-28 20:04:23
 
 ## Part 2 — Basic questions
 
 ### a. Total login attempts
 
 - Total login attempts: 1,292,180
+
+### b. Percentage of all logins that failed
+
+- Failed attempts: 256,435 of 1,292,180
+- Failure rate: 19.85%
 
 ## Data checks
 

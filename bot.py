@@ -71,6 +71,19 @@ def part2a_total_login_attempts(logins):
     ]
 
 
+def part2b_failure_percentage(logins):
+    """Part 2b: share of all login attempts that failed, as a percentage (2 dp)."""
+    total = len(logins)
+    failures = int((logins["LoginSuccess"] == "Failure").sum())
+    pct = round(failures / total * 100, 2)
+    return [
+        "### b. Percentage of all logins that failed",
+        "",
+        f"- Failed attempts: {failures:,} of {total:,}",
+        f"- Failure rate: {pct:.2f}%",
+    ]
+
+
 def data_checks(logins, employees):
     """Basic facts about the two files and known data-quality issues."""
     outcome = logins["LoginSuccess"].value_counts()
@@ -146,7 +159,10 @@ def write_facts(sections):
 def main():
     logins, employees = load_data()
     sections = [
-        ["## Part 2 — Basic questions", ""] + part2a_total_login_attempts(logins),
+        ["## Part 2 — Basic questions", ""]
+        + part2a_total_login_attempts(logins)
+        + [""]
+        + part2b_failure_percentage(logins),
         data_checks(logins, employees),
     ]
     write_facts(sections)
