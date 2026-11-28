@@ -5,7 +5,7 @@
 - Course: 425
 - NetID: agchin
 - Case "today": 2022-12-01
-- Generated: 2026-11-28 21:08:07
+- Generated: 2026-11-28 21:11:23
 
 ## Part 2 — Basic questions
 
@@ -333,6 +333,14 @@ Pattern rule — users flagged:
 | UserName | EmployeeName | Long-distance switches | States | Median miles | Fastest switch (h) | Switches within 24 h | Same-day switches |
 |---|---|---:|---|---:|---:|---:|---:|
 | MPiddlesden66 | Marney Piddlesden | 67 | California, Illinois | 1,782 | 8.1 | 46 | 0 |
+
+Distance vs. time between logins — every pair with a move over 100 miles. The line is the fastest realistic door-to-door trip; points in the shaded area left of it would be infeasible. Flagged pairs are in color.
+
+![Distance vs. time between consecutive logins](charts/part6_distance_vs_time.png)
+
+Time to spare — the same pairs, as time available ÷ time needed for the fastest realistic trip. 1.0 means just enough time; anything in the shaded area below it would be infeasible. The closer a point is to the line, the tighter the trip.
+
+![Time available vs. time needed](charts/part6_time_to_spare.png)
 
 Closest to infeasible — the 10 pairs (moves over 100 miles) with the least spare time compared with the fastest realistic trip:
 

@@ -942,6 +942,25 @@ def part6_travel_distance(logins, employees, closest_n=10):
         lines += ["", "Pattern rule — users flagged:", ""]
         lines += markdown_table(pd.DataFrame(summary))
 
+    scatter = travel_scatter_chart(moved, flags)
+    ratio = travel_ratio_chart(moved, flags)
+    lines += [
+        "",
+        "Distance vs. time between logins — every pair with a move over"
+        f" {MIN_DISTANCE_MILES} miles. The line is the fastest realistic door-to-door"
+        " trip; points in the shaded area left of it would be infeasible. Flagged"
+        " pairs are in color.",
+        "",
+        f"![Distance vs. time between consecutive logins]({scatter})",
+        "",
+        "Time to spare — the same pairs, as time available ÷ time needed for the"
+        " fastest realistic trip. 1.0 means just enough time; anything in the shaded"
+        " area below it would be infeasible. The closer a point is to the line, the"
+        " tighter the trip.",
+        "",
+        f"![Time available vs. time needed]({ratio})",
+    ]
+
     closest = moved.sort_values(["TimeVsNeeded", "UserName"]).head(closest_n)
     closest_table = pd.DataFrame({
         "UserName": closest["UserName"],
@@ -1130,6 +1149,146 @@ def holiday_chart(table):
     ax.tick_params(axis="x", labelcolor=TEXT_COLOR)
     fig.tight_layout()
     path = CHARTS_DIR / "part5_holidays.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
+FLAG_STYLES = {
+    "Repeated long-distance switching": HIGHLIGHT_COLOR,
+    "Infeasible trip": "#ec4647",
+}
+
+
+def _flag_masks(moved, flags):
+    """For each flag type, a boolean mask over `moved` marking flagged pairs."""
+    masks = {}
+    keys = moved.set_index(["UserName", "LogEntry1", "LogEntry2"]).index
+    for flag_type in FLAG_STYLES:
+        hit = flags[flags["FlagType"].fillna("").str.contains(flag_type, regex=False)]
+        hit_keys = set(zip(hit["UserName"], hit["LogEntry1"], hit["LogEntry2"]))
+        masks[flag_type] = np.array([k in hit_keys for k in keys])
+    return masks
+
+
+def _style_axes(ax):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(MUTED_COLOR)
+    ax.tick_params(colors=MUTED_COLOR)
+    ax.grid(color=GRID_COLOR, linewidth=0.8, zorder=0)
+
+
+def _plot_pairs(ax, x, y, moved, flags):
+    """Gray background dots for ordinary pairs; colored, larger dots for flags."""
+    masks = _flag_masks(moved, flags)
+    any_flag = np.zeros(len(moved), dtype=bool)
+    for m in masks.values():
+        any_flag |= m
+    ax.scatter(x[~any_flag], y[~any_flag], s=10, color=BASELINE_COLOR, alpha=0.6,
+               edgecolors="none", zorder=2,
+               label=f"Not flagged ({(~any_flag).sum():,})")
+    for flag_type, color in FLAG_STYLES.items():
+        m = masks[flag_type]
+        if m.any():
+            ax.scatter(x[m], y[m], s=26, color=color, edgecolors="white",
+                       linewidths=0.6, zorder=3,
+                       label=f"Flagged: {flag_type.lower()} ({m.sum():,})")
+
+
+def travel_scatter_chart(moved, flags):
+    """Distance vs. hours since previous login, with the feasibility boundary."""
+    CHARTS_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    x = moved["HoursBetween"].to_numpy()
+    y = moved["DistanceMiles"].to_numpy()
+    x_min = max(min(x.min(), 0.5) / 1.5, 0.05)
+    x_max = x.max() * 1.5
+    y_max = max(y.max() * 1.1, 2000)
+
+    miles = np.linspace(0, y_max, 400)
+    boundary = min_travel_hours(miles)
+    ax.fill_betweenx(miles, x_min, boundary, color="#ec4647", alpha=0.08, zorder=1,
+                     label="Too little time to make the trip")
+    ax.plot(boundary, miles, color=TEXT_COLOR, linewidth=1.2, zorder=4,
+            label=f"Fastest realistic trip (drive, or fly + {AIRPORT_OVERHEAD_HOURS} h overhead)")
+    ax.axhline(MIN_DISTANCE_MILES, color=MUTED_COLOR, linestyle=":", linewidth=1, zorder=1)
+    ax.text(x_max / 1.1, MIN_DISTANCE_MILES + 25, f"{MIN_DISTANCE_MILES}-mile minimum",
+            ha="right", va="bottom", fontsize=7, color=MUTED_COLOR)
+
+    _plot_pairs(ax, x, y, moved, flags)
+
+    tight = moved.loc[moved["TimeVsNeeded"].idxmin()]
+    ax.annotate(
+        f"Tightest: {tight.UserName}\n{tight.DistanceMiles:,.0f} mi in"
+        f" {tight.HoursBetween:.1f} h ({tight.SlackHours:.2f} h to spare)",
+        xy=(tight.HoursBetween, tight.DistanceMiles),
+        xytext=(tight.HoursBetween * 0.12, tight.DistanceMiles * 0.62),
+        fontsize=7, color=TEXT_COLOR,
+        arrowprops=dict(arrowstyle="-", color=MUTED_COLOR, linewidth=0.8),
+    )
+
+    ax.set_xscale("log")
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(0, y_max)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+        lambda v, _: f"{v:g} h"))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel("Hours since the user's previous login (log scale)", color=MUTED_COLOR)
+    ax.set_ylabel("Distance from previous login (miles)", color=MUTED_COLOR)
+    ax.set_title("Distance vs. time between consecutive U.S. logins",
+                 color=TEXT_COLOR, fontsize=13, loc="left", pad=12)
+    _style_axes(ax)
+    ax.legend(loc="center right", frameon=True, facecolor="white", edgecolor="none",
+              fontsize=7, labelcolor=TEXT_COLOR)
+    fig.tight_layout()
+    path = CHARTS_DIR / "part6_distance_vs_time.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path.relative_to(REPO_DIR).as_posix()
+
+
+def travel_ratio_chart(moved, flags):
+    """Time available / time needed vs. distance; 1.0 is the feasibility line."""
+    CHARTS_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    x = moved["DistanceMiles"].to_numpy()
+    y = moved["TimeVsNeeded"].to_numpy()
+    y_min = min(y.min() / 1.5, 0.5)
+    y_max = y.max() * 1.5
+    x_max = max(x.max() * 1.05, 2000)
+
+    ax.axhspan(y_min, 1, color="#ec4647", alpha=0.08, zorder=1,
+               label="Too little time to make the trip")
+    ax.axhline(1, color=TEXT_COLOR, linewidth=1.2, zorder=4,
+               label="Just enough time (1.0)")
+    _plot_pairs(ax, x, y, moved, flags)
+
+    tight = moved.loc[moved["TimeVsNeeded"].idxmin()]
+    ax.annotate(
+        f"Tightest: {tight.UserName}\n{tight.TimeVsNeeded:.2f}x the time needed"
+        f" ({tight.SlackHours:.2f} h to spare)",
+        xy=(tight.DistanceMiles, tight.TimeVsNeeded),
+        xytext=(tight.DistanceMiles * 0.55, tight.TimeVsNeeded * 0.62),
+        fontsize=7, color=TEXT_COLOR,
+        arrowprops=dict(arrowstyle="-", color=MUTED_COLOR, linewidth=0.8),
+    )
+
+    ax.set_yscale("log")
+    ax.set_ylim(y_min, y_max)
+    ax.set_xlim(0, x_max)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}x"))
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel("Distance from previous login (miles)", color=MUTED_COLOR)
+    ax.set_ylabel("Time available ÷ time needed (log scale)", color=MUTED_COLOR)
+    ax.set_title("How much time each trip had to spare",
+                 color=TEXT_COLOR, fontsize=13, loc="left", pad=12)
+    _style_axes(ax)
+    ax.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="none",
+              fontsize=7, labelcolor=TEXT_COLOR)
+    fig.tight_layout()
+    path = CHARTS_DIR / "part6_time_to_spare.png"
     fig.savefig(path)
     plt.close(fig)
     return path.relative_to(REPO_DIR).as_posix()
